@@ -11,26 +11,12 @@
 <div class="app" id="app" data-mode="design">
   <header class="top">
     <button type="button" class="panelbtn" id="leftBtn" aria-controls="left" aria-expanded="false" aria-label="Ebenen und Design System"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/></svg></button>
-    <div class="brand">
-      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="7" height="11" rx="1.5"/><rect x="14.5" y="9" width="7" height="11" rx="1.5"/><path d="M9.5 9.5h2.5a2.5 2.5 0 0 1 2.5 2.5v2"/></svg>
-      <b>Wireflow Studio</b>
-    </div>
-    <span class="crumb" id="crumb"></span>
     <nav class="modes" aria-label="Modus">
       <button type="button" data-mode="discovery" aria-pressed="false" title="Discovery: Journey als Story Map (J)"><svg class="mico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4l3.6 3.6"/></svg>Discovery</button>
       <button type="button" data-mode="design" aria-pressed="true" title="Design (D)"><svg class="mico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 6h12M6 6v7.5"/></svg>Design</button>
       <button type="button" data-mode="prototype" aria-pressed="false" title="Prototyp (P)"><svg class="mico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l8 5-8 5z"/></svg>Prototyp</button>
     </nav>
-    <div class="tr">
-      <div class="seg" role="group" aria-label="Darstellung der Screens">
-        <button type="button" data-fid="wireframe" aria-pressed="false">Wireframe</button>
-        <button type="button" data-fid="hifi" aria-pressed="true">Hi-Fi</button>
-        <button type="button" data-fid="dark" aria-pressed="false" hidden title="Screens im Dunkelmodus des Design Systems">Dunkel</button>
-      </div>
-      <button type="button" class="themebtn" id="themeBtn" aria-label="Darstellung">◐</button>
-      <button type="button" class="panelbtn" id="rightBtn" aria-controls="right" aria-expanded="false" aria-label="Design, Code und Chat"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M9.5 3v10"/></svg></button>
-      <span class="pill off" id="live" title="Verbindung zum Projekt"><i></i><span>Verbinde …</span></span>
-    </div>
+    <button type="button" class="panelbtn" id="rightBtn" aria-controls="right" aria-expanded="false" aria-label="Design, Code und Chat"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M9.5 3v10"/></svg></button>
   </header>
   <div class="work">
     <aside class="side l" id="left" aria-label="Ebenen und Design System"></aside>
@@ -49,7 +35,18 @@
     </main>
     <aside class="side r" id="right" aria-label="Eigenschaften"></aside>
   </div>
-  <footer class="status" id="status"></footer>
+  <footer class="appfoot">
+    <div class="status" id="status"></div>
+    <div class="footr">
+      <div class="seg" role="group" aria-label="Darstellung der Screens">
+        <button type="button" data-fid="wireframe" aria-pressed="false">Wireframe</button>
+        <button type="button" data-fid="hifi" aria-pressed="true">Hi-Fi</button>
+        <button type="button" data-fid="dark" aria-pressed="false" hidden title="Screens im Dunkelmodus des Design Systems">Dunkel</button>
+      </div>
+      <button type="button" class="themebtn" id="themeBtn" aria-label="Darstellung">◐</button>
+      <span class="pill off" id="live" title="Verbindung zum Projekt"><i></i><span>Verbinde …</span></span>
+    </div>
+  </footer>
 </div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <div class="ghost" id="ghost" hidden></div>

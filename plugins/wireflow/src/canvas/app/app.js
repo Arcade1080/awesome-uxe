@@ -3131,7 +3131,6 @@ $('#stage').addEventListener('pointerdown', () => { setDrawer('left', false); se
 addEventListener('keydown', e => { if (e.key === 'Escape') { setDrawer('left', false); setDrawer('right', false); } });
 
 function renderTop() {
-  $('#crumb').textContent = S.data.project.name || '';
   const darkBtn = document.querySelector('[data-fid="dark"]');
   darkBtn.hidden = !(S.data.ds.modes || []).includes('dark');
   if (darkBtn.hidden && S.fid === 'dark') S.fid = 'hifi';

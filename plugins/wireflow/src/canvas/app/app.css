@@ -562,7 +562,25 @@ code,.code{font-family:var(--mono);font-size:12px}
 .subtabs{display:flex;gap:2px;margin:8px 0 4px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
 .subtabs button{flex:1;min-height:26px;border:0;border-radius:6px;background:none;color:var(--muted);font-size:12px;font-weight:500}
 .subtabs button[aria-selected=true]{background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
-@media (max-width:980px){.top:has(.app[data-mode=journey] .seg,.app[data-mode=knowledge] .seg{display:none}
+.app[data-mode=journey] .seg,.app[data-mode=knowledge] .seg{display:none}
 .prow{padding-left:4px}
 .prow[draggable=true]{cursor:grab}
 .tree .prow .lbtn{padding-left:6px}
+
+/* Navigation schwebt über dem Canvas (keine eigene Zeile); Darstellung und Verbindung unten rechts */
+.app{position:relative;grid-template-rows:minmax(0,1fr) auto}
+.top{position:absolute;top:10px;left:0;right:0;z-index:40;display:flex;justify-content:center;min-height:0;padding:0;background:none;border:0;pointer-events:none}
+.top>*{pointer-events:auto}
+.top .modes{margin:0;box-shadow:var(--shadow);background:var(--panel)}
+.top #leftBtn{position:absolute;left:10px}
+.top #rightBtn{position:absolute;right:10px}
+.app[data-mode=journey] .jhead{padding-top:54px}
+.app[data-mode=knowledge] .doc{padding-top:60px}
+.proto{padding-top:44px}
+.appfoot{display:flex;align-items:center;min-height:30px;border-top:1px solid var(--line);background:var(--panel)}
+.appfoot .status{flex:1;min-width:0;border-top:0}
+.footr{display:flex;align-items:center;gap:6px;padding:2px 8px;flex:none}
+.footr .seg button{padding:2px 8px;font-size:12px}
+.footr .themebtn{width:26px;height:24px}
+.footr .pill{padding:2px 8px;font-size:12px}
+@media (max-width:640px){.top .modes{width:auto;order:0}.top .modes button{flex:none}}
