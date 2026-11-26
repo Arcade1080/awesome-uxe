@@ -32,7 +32,6 @@ code,.code{font-family:var(--mono);font-size:12px}
 .brand b{font-weight:600}
 .logo{width:20px;height:20px;fill:none;stroke:var(--sel);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .crumb{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
-.flowsel select{height:32px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);max-width:220px}
 .modes{display:flex;gap:2px;padding:3px;margin:0 auto;background:var(--panel2);border:1px solid var(--line);border-radius:10px}
 .modes button{display:flex;align-items:center;gap:6px;border:0;background:none;padding:5px 12px;min-height:30px;border-radius:7px;color:var(--muted);font-weight:500;white-space:nowrap}
 .modes button[aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
@@ -310,7 +309,6 @@ code,.code{font-family:var(--mono);font-size:12px}
   #leftBtn{display:grid}
   .app[data-left=open] .side.l{display:flex;position:absolute;z-index:45;left:0;top:0;bottom:0;width:min(300px,86vw);box-shadow:var(--shadow)}
   .seg button{padding:4px 7px}
-  .flowsel select{max-width:150px}
 }
 @media (max-width:640px){
   .top{flex-wrap:wrap;row-gap:6px}

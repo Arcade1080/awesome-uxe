@@ -3135,10 +3135,6 @@ function renderTop() {
   const darkBtn = document.querySelector('[data-fid="dark"]');
   darkBtn.hidden = !(S.data.ds.modes || []).includes('dark');
   if (darkBtn.hidden && S.fid === 'dark') S.fid = 'hifi';
-  const sel = $('#flowSel');
-  const opts = S.data.flows.map(f => `<option value="${esc(f.id)}"${f.id === S.flowId ? ' selected' : ''}>${esc(f.title || f.id)}</option>`).join('');
-  if (sel.innerHTML !== opts) sel.innerHTML = opts || '<option>Kein Flow</option>';
-  sel.disabled = !opts;
   document.querySelectorAll('[data-fid]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.fid === S.fid)));
 }
 function renderStatus() {
@@ -3229,13 +3225,6 @@ document.querySelector('.seg').addEventListener('click', e => {
   if (!b || b.dataset.fid === S.fid) return;
   S.fid = b.dataset.fid;
   renderAll();
-});
-$('#flowSel').addEventListener('change', e => {
-  S.flowId = e.target.value;
-  S.sel = { node: null, el: null, edge: null };
-  S.fitted = false;
-  renderAll();
-  syncSelection();
 });
 addEventListener('resize', () => { if (S.mode === 'prototype') renderProto(); });
 
