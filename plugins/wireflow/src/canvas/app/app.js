@@ -34,7 +34,9 @@ const S = {
   fid: 'hifi',
   flowId: null,
   sel: { node: null, el: null, edge: null, variant: null },
-  leftTab: 'layers',
+  leftTab: 'canvas',
+  assetTab: 'components',
+  discovery: 'journey',
   compQuery: '',
   view: { x: 60, y: 90, k: 0.5 },
   fitted: false,
@@ -1118,8 +1120,15 @@ function renderLeft() {
   if (!S.data) return;
   if (S.mode === 'prototype') { fill(L, protoLeft()); return; }
   const pane = h('div', { class: 'pane' });
-  const t = tabs([['layers', 'Ebenen'], ['components', 'Komponenten'], ['patterns', 'Patterns'], ['tokens', 'Tokens']], S.leftTab, id => { S.leftTab = id; renderLeft(); });
-  ({ layers: layersPane, components: componentsPane, patterns: patternsPane, tokens: tokensPane })[S.leftTab](pane);
+  const ico = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 16 16'); s.setAttribute('class', 'tico'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = d; return s; };
+  const t = h('div', { class: 'tabs ltabs', role: 'tablist' },
+    [['canvas', 'Canvas', '<path d="M2.5 4.5l5.5-3 5.5 3-5.5 3z"/><path d="M2.5 8l5.5 3 5.5-3M2.5 11.5l5.5 3 5.5-3"/>'], ['assets', 'Assets', '<rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><circle cx="11.5" cy="11.5" r="2.6"/>']]
+      .map(([id, label, d]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(S.leftTab === id), onclick: () => { S.leftTab = id; renderLeft(); } }, ico(d), label)));
+  if (S.leftTab === 'assets') {
+    const sub = h('div', { class: 'subtabs', role: 'tablist', 'aria-label': 'Assets' }, [['components', 'Komponenten'], ['patterns', 'Patterns'], ['tokens', 'Tokens']].map(([id, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(S.assetTab === id), onclick: () => { S.assetTab = id; renderLeft(); } }, label)));
+    pane.append(sub);
+    ({ components: componentsPane, patterns: patternsPane, tokens: tokensPane })[S.assetTab](pane);
+  } else layersPane(pane);
   fill(L, t, pane);
 }
 // Linke Spalte wie in Figma: oben die Flows (wie Seiten), darunter die Ebenen des Flows –
@@ -1534,8 +1543,8 @@ function slotsBlock(pane, n, el, sp) {
   if (container) {
     pane.append(h('div', { class: 'row' }, h('span', {}, 'children'), h('div', { class: 'ctl' },
       h('span', { class: 'slotv' }, `${el.children.length} Element${el.children.length === 1 ? '' : 'e'}`),
-      h('button', { type: 'button', class: 'btn sm', onclick: () => { S.leftTab = 'layers'; renderLeft(); } }, 'Ebenen ›'),
-      h('button', { type: 'button', class: 'btn sm', onclick: () => { S.leftTab = 'components'; renderLeft(); } }, '+ Einfügen'))));
+      h('button', { type: 'button', class: 'btn sm', onclick: () => { S.leftTab = 'canvas'; renderLeft(); } }, 'Ebenen ›'),
+      h('button', { type: 'button', class: 'btn sm', onclick: () => { S.leftTab = 'assets'; S.assetTab = 'components'; renderLeft(); } }, '+ Einfügen'))));
   }
   for (const [name] of slots) {
     const cur = el.props.find(p => p.name === name);
@@ -3135,7 +3144,11 @@ function renderAll() {
 function setMode(m) {
   S.mode = m;
   $('#app').dataset.mode = m;
-  document.querySelectorAll('.modes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
+  if (m === 'journey' || m === 'knowledge') S.discovery = m;
+  const disc = m === 'journey' || m === 'knowledge';
+  document.querySelectorAll('.modes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m || (disc && b.dataset.mode === 'discovery'))));
+  document.querySelectorAll('#submodes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
+  $('#submodes').hidden = !disc;
   world.hidden = m !== 'design';
   $('#proto').hidden = m !== 'prototype';
   $('#doc').hidden = !(m === 'journey' || m === 'knowledge');
@@ -3189,7 +3202,8 @@ addEventListener('keydown', e => {
   const m = { d: 'design', p: 'prototype', j: 'journey', w: 'knowledge' }[e.key.toLowerCase()];
   if (m) setMode(m);
 });
-document.querySelector('.modes').addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (b) setMode(b.dataset.mode); });
+$('#submodes').addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (b) setMode(b.dataset.mode); });
+document.querySelector('.modes').addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (b) setMode(b.dataset.mode === 'discovery' ? S.discovery : b.dataset.mode); });
 document.querySelector('.seg').addEventListener('click', e => {
   const b = e.target.closest('button[data-fid]');
   if (!b || b.dataset.fid === S.fid) return;
