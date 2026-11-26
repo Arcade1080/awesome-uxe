@@ -36,7 +36,6 @@ const S = {
   sel: { node: null, el: null, edge: null, variant: null },
   leftTab: 'canvas',
   assetTab: 'components',
-  discovery: 'journey',
   compQuery: '',
   view: { x: 60, y: 90, k: 0.5 },
   fitted: false,
@@ -3144,11 +3143,8 @@ function renderAll() {
 function setMode(m) {
   S.mode = m;
   $('#app').dataset.mode = m;
-  if (m === 'journey' || m === 'knowledge') S.discovery = m;
   const disc = m === 'journey' || m === 'knowledge';
   document.querySelectorAll('.modes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m || (disc && b.dataset.mode === 'discovery'))));
-  document.querySelectorAll('#submodes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
-  $('#submodes').hidden = !disc;
   world.hidden = m !== 'design';
   $('#proto').hidden = m !== 'prototype';
   $('#doc').hidden = !(m === 'journey' || m === 'knowledge');
@@ -3199,11 +3195,10 @@ addEventListener('keydown', e => {
   }
   if (S.mode === 'prototype' && e.key === 'Escape') { protoBack(); return; }
   if (mod || e.altKey) return;
-  const m = { d: 'design', p: 'prototype', j: 'journey', w: 'knowledge' }[e.key.toLowerCase()];
+  const m = { d: 'design', p: 'prototype', j: 'journey' }[e.key.toLowerCase()];
   if (m) setMode(m);
 });
-$('#submodes').addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (b) setMode(b.dataset.mode); });
-document.querySelector('.modes').addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (b) setMode(b.dataset.mode === 'discovery' ? S.discovery : b.dataset.mode); });
+document.querySelector('.modes').addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (b) setMode(b.dataset.mode === 'discovery' ? 'journey' : b.dataset.mode); });
 document.querySelector('.seg').addEventListener('click', e => {
   const b = e.target.closest('button[data-fid]');
   if (!b || b.dataset.fid === S.fid) return;
