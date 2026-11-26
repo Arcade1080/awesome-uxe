@@ -1152,6 +1152,14 @@ async function newPage() {
     renderLeft();
   } catch (e) { toast(e.message, 'bad'); }
 }
+async function deletePage(f) {
+  try {
+    const r = await api('/api/flow', { op: 'deleteFlow', flow: f.id });
+    if (S.flowId === f.id) { S.flowId = S.data.flows.find(x => x.id !== f.id)?.id || null; S.sel = { node: null, el: null, edge: null, variant: null }; S.fitted = false; }
+    scheduleReload(r.files || [], r.v);
+    toast(`Flow „${f.title || f.id}“ gelöscht – die Screen-Module bleiben. ⌘Z macht es rückgängig.`);
+  } catch (e) { toast(e.message, 'bad'); }
+}
 async function renamePage(f, title) {
   S.renamePage = null;
   const t = title.trim();
@@ -1173,13 +1181,30 @@ function pagesSection() {
       return h('li', {}, inp);
     }
     const screens = f.nodes.filter(n => n.type === 'screen').length;
-    return h('li', {}, h('button', {
-      type: 'button',
-      'aria-current': String(f.id === S.flowId),
-      title: 'Doppelklick: umbenennen',
-      onclick: () => goPage(f.id),
-      ondblclick: () => { S.renamePage = f.id; renderLeft(); },
-    }, h('span', { class: 'nm' }, f.title || f.id), h('em', {}, screens ? `${screens} ${screens === 1 ? 'Screen' : 'Screens'}` : 'leer')));
+    const row = h('div', { class: `lrow prow${f.id === S.flowId ? ' cur' : ''}`, draggable: 'true' },
+      h('button', {
+        type: 'button', class: 'lbtn',
+        'aria-current': String(f.id === S.flowId),
+        title: 'Doppelklick: umbenennen · Ziehen: umordnen',
+        onclick: () => goPage(f.id),
+        ondblclick: () => { S.renamePage = f.id; renderLeft(); },
+        onkeydown: e => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); deletePage(f); } },
+      }, h('span', { class: 'nm' }, f.title || f.id), h('em', {}, screens ? `${screens} ${screens === 1 ? 'Screen' : 'Screens'}` : 'leer')),
+      h('button', { type: 'button', class: 'ldel', title: 'Flow löschen', 'aria-label': `Flow „${f.title || f.id}“ löschen`, onclick: e => { e.stopPropagation(); deletePage(f); } }, '×'));
+    row.addEventListener('dragstart', e => { S.pdrag = f.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', f.id); row.classList.add('dragging'); });
+    row.addEventListener('dragend', () => { S.pdrag = null; row.classList.remove('dragging'); });
+    const pos = e => { if (!S.pdrag || S.pdrag === f.id) return null; const r = row.getBoundingClientRect(); return e.clientY < r.top + r.height / 2 ? 'before' : 'after'; };
+    const clear = () => row.classList.remove('drop-before', 'drop-after');
+    row.addEventListener('dragover', e => { const p = pos(e); clear(); if (!p) return; e.preventDefault(); row.classList.add(`drop-${p}`); });
+    row.addEventListener('dragleave', clear);
+    row.addEventListener('drop', e => {
+      const p = pos(e); clear(); if (!p) return; e.preventDefault();
+      const ids = S.data.flows.map(x => x.id).filter(id => id !== S.pdrag);
+      ids.splice(ids.indexOf(f.id) + (p === 'after' ? 1 : 0), 0, S.pdrag);
+      S.pdrag = null;
+      api('/api/flow', { op: 'reorderFlows', order: ids }).then(r => scheduleReload(r.files || [], r.v)).catch(err => toast(err.message, 'bad'));
+    });
+    return h('li', {}, row);
   });
   return h('section', { class: 'lsec pages' },
     h('div', { class: 'sechead' },

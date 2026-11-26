@@ -112,6 +112,9 @@ export function loadProject(root) {
     return { id: path.basename(file, '.md'), file: path.relative(wf, file), text, meta: frontmatter(text) };
   });
   const flows = listFiles(path.join(wf, 'flows'), '.flow.json').map(file => ({ ...readJson(file), file: path.relative(wf, file) }));
+  // Reihenfolge der Flows (Canvas-Panel): project.flowOrder, sonst nach Dateiname.
+  const order = project.flowOrder || [];
+  flows.sort((x, y) => (order.indexOf(x.id) + 1 || 1e9) - (order.indexOf(y.id) + 1 || 1e9));
   const journeys = listFiles(path.join(wf, 'journeys'), '.journey.json').map(file => normalizeJourney({ ...readJson(file), file: path.relative(wf, file) }));
   const refs = new Set(listFiles(path.join(wf, 'screens'), '.screen.tsx').map(f => path.relative(wf, f)));
   flows.forEach(f => (f.nodes || []).forEach(n => { if (n.ref) refs.add(n.ref); }));

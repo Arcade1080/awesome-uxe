@@ -213,3 +213,19 @@ export function createFlow(model, title = 'Neuer Flow') {
   writeJson(path.join(model.wf, file), { schema: 'wireflow/flow@1', id, title: name, entry: null, variables: {}, nodes: [], edges: [] });
   return { flow: id, file };
 }
+
+/** Löscht einen Flow (die Datei). Screen-Module bleiben; ⌘Z stellt die Datei wieder her. */
+export function deleteFlow(model, flowId) {
+  const f = model.flows.find(x => x.id === flowId);
+  if (!f) throw new Error(`Flow ${flowId} nicht gefunden`);
+  removeTracked(path.join(model.wf, f.file));
+  return { flow: f.id, file: f.file };
+}
+
+/** Speichert die Reihenfolge der Flows in project.json (flowOrder). */
+export function reorderFlows(model, order) {
+  const ids = model.flows.map(f => f.id);
+  const next = [...(order || []).filter(id => ids.includes(id)), ...ids.filter(id => !(order || []).includes(id))];
+  writeJson(path.join(model.wf, 'project.json'), { ...model.project, flowOrder: next });
+  return { order: next };
+}

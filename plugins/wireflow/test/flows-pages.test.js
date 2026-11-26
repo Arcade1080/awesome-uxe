@@ -75,3 +75,18 @@ test('Screens: Gerätegröße Mobile, Tablet, Desktop', () => {
   assert.equal(n.device, undefined, 'null = Standard des Projekts');
   assert.throws(() => applyFlowOp(loadProject(root), 'flw_buchung', { op: 'setNode', id: r.node, props: { device: 'watch' } }), /unbekannt/);
 });
+
+test('Flows löschen und umordnen; Löschen lässt sich rückgängig machen', async () => {
+  const { createFlow: create, deleteFlow, reorderFlows } = await import('../src/core/flows.js');
+  const { undoLast } = await import('../src/core/project.js');
+  const root = tempProject();
+  const a = create(loadProject(root), 'Alpha');
+  const z = create(loadProject(root), 'Zulu');
+  reorderFlows(loadProject(root), [z.flow, 'flw_buchung', a.flow]);
+  assert.deepEqual(loadProject(root).flows.map(f => f.id).slice(0, 3), [z.flow, 'flw_buchung', a.flow]);
+  deleteFlow(loadProject(root), z.flow);
+  assert.ok(!loadProject(root).flows.some(f => f.id === z.flow));
+  undoLast();
+  assert.ok(loadProject(root).flows.some(f => f.id === z.flow), '⌘Z stellt den Flow wieder her');
+  assert.throws(() => deleteFlow(loadProject(root), 'gibt-es-nicht'), /nicht gefunden/);
+});
