@@ -1,0 +1,34 @@
+{
+  "notes": [
+    {
+      "id": "nt_beispiel1",
+      "ref": "screens/profil--naechster.screen.tsx",
+      "x": 94,
+      "y": 28,
+      "typ": "gut",
+      "text": "Karte oben: sofort klar, wann der nächste Termin ist.",
+      "by": "Team",
+      "at": "2026-11-27T09:00:00.000Z"
+    },
+    {
+      "id": "nt_beispiel2",
+      "ref": "screens/profil--frei.screen.tsx",
+      "x": 94,
+      "y": 30,
+      "typ": "gut",
+      "text": "„3 frei“ je Tag hilft beim Wählen.",
+      "by": "Team",
+      "at": "2026-11-27T09:02:00.000Z"
+    },
+    {
+      "id": "nt_beispiel3",
+      "ref": "screens/profil.screen.tsx",
+      "x": 94,
+      "y": 36,
+      "typ": "problem",
+      "text": "Drei Tipps bis zum Termin – man sieht nicht, wo noch etwas frei ist.",
+      "by": "Team",
+      "at": "2026-11-27T09:04:00.000Z"
+    }
+  ]
+}

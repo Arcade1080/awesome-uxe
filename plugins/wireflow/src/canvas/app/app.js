@@ -62,6 +62,8 @@ const S = {
   autoOpen: null,
   renamePage: null,
 };
+// Werkstatt: eigener Screen über dem Canvas für die Fassungen eines Screens (Original und Varianten)
+const W = { open: false, flowId: null, node: null, tool: 'select', ctx: [], hover: null, pick: null, form: null, editNote: null, draft: '', seen: 0, scrollNext: false, frames: new Map(), cols: new Map(), visit: null, root: null };
 
 // ---------- Zugriff ----------
 const flow = () => S.data?.flows.find(f => f.id === S.flowId) || null;
@@ -179,10 +181,10 @@ function invalidate(files, v) {
   for (const f of files) {
     const m = /^\.wireflow\/(screens\/[^/]+?)\.(screen|stories)\.tsx$/.exec(f);
     if (m) refs.add(`${m[1]}.screen.tsx`);
-    else if (/^\.wireflow\/(flows|journeys|knowledge|decisions|research|ds\/patterns)\//.test(f) || /\.(md|gitkeep)$/.test(f)) continue;
+    else if (/^\.wireflow\/(flows|journeys|knowledge|decisions|research|ds\/patterns)\//.test(f) || /\.(md|gitkeep)$/.test(f) || f === '.wireflow/notes.json') continue;
     else all = true;
   }
-  for (const fr of S.frames.values()) if (all || refs.has(fr.ref)) fr.v = v;
+  for (const fr of [...S.frames.values(), ...W.frames.values()]) if (all || refs.has(fr.ref)) fr.v = v;
 }
 
 function connect() {
@@ -209,6 +211,13 @@ function external(files) {
   toast(`Geändert von Claude oder im Editor: ${shown.slice(0, 2).join(', ')}${shown.length > 2 ? ` +${shown.length - 2}` : ''}`, 'ai');
   for (const n of flow()?.nodes || []) {
     if (n.ref && files.some(f => f === `.wireflow/${n.ref}` || f === `.wireflow/${n.ref.replace(/\.screen\.tsx$/, '.stories.tsx')}`)) flashNode(n.id);
+  }
+  for (const [ref, c] of W.cols) {
+    if (!files.includes(`.wireflow/${ref}`)) continue;
+    c.col.classList.remove('hl');
+    void c.col.offsetWidth;
+    c.col.classList.add('hl');
+    setTimeout(() => c.col.classList.remove('hl'), 2600);
   }
 }
 function flashNode(id) {
@@ -401,7 +410,7 @@ function promote(fr) {
   fr.iframe.style.height = '';
 }
 function frameBySource(src) {
-  for (const fr of S.frames.values()) {
+  for (const fr of [...S.frames.values(), ...W.frames.values()]) {
     if (fr.iframe?.contentWindow === src) return { fr, current: true };
     if (fr.next?.contentWindow === src) return { fr, current: false };
   }
@@ -506,6 +515,14 @@ function updateNode(n) {
     k ? h('span', { class: `tag k-${k.level}`, title: 'Wissensstand' }, KLABEL[k.level]) : null,
     scr?.error ? h('span', { class: 'tag bad' }, 'Fehler') : l ? (l.errors.length ? h('span', { class: 'tag bad', title: l.errors.map(e => e.msg).join('\n') }, `${l.errors.length} Fehler`) : h('span', { class: `tag ${l.score.pct < 100 ? 'warn' : 'ok'}`, title: 'Anteil der Elemente aus dem Design System' }, `DS ${l.score.pct} %`)) : null,
     fr.failed ? h('span', { class: 'tag bad' }, 'Renderfehler') : null,
+    (n.variants || []).length ? h('button', {
+      type: 'button',
+      class: 'fwerk',
+      title: 'Fassungen in der Werkstatt vergleichen',
+      'aria-label': `${n.variants.length + 1} Fassungen von ${n.title || n.id} in der Werkstatt öffnen`,
+      onpointerdown: ev => ev.stopPropagation(),
+      onclick: () => openWerk(n.id),
+    }, `◇ ${n.variants.length + 1}`) : null,
     h('button', {
       type: 'button',
       class: 'fmenu',
@@ -1076,6 +1093,7 @@ addEventListener('message', e => {
   if (!hit) return;
   const { fr } = hit;
   const d = e.data;
+  if (fr.werk) { werkMessage(fr, d, hit.current); return; }
   if (d.type === 'ready' || d.type === 'layout') {
     if (!hit.current) {
       if (d.type !== 'ready') return;
@@ -1909,6 +1927,9 @@ function screenInspector(pane, n) {
   const f = flow();
   pane.append(h('div', { class: 'ihead' }, h('h2', {}, n.title || n.id), f.entry === n.id ? h('span', { class: 'tag ai' }, 'Einstieg') : null, n.exit ? h('span', { class: 'tag' }, 'Ausstieg') : null));
   pane.append(h('p', { class: 'hint' }, h('code', {}, `.wireflow/${n.ref}`), scr?.component ? ` · ${scr.component}` : ''));
+  const nv = (n.variants || []).length;
+  pane.append(h('div', { class: 'grp' }, 'Werkstatt', h('em', {}, nv ? `${nv + 1} Fassungen` : 'noch keine Varianten')),
+    h('div', { class: 'btns' }, btn('In der Werkstatt öffnen ↗', () => openWerk(n.id), false, nv ? 'pri' : '')));
   pane.append(inputRow('Titel', `${n.id}:title`, n.title || '', v => v && flowOp({ op: 'setNode', id: n.id, props: { title: v } })));
   pane.append(devicePicker(devOf(n), d => flowOp({ op: 'setNode', id: n.id, props: { device: d === devices().def ? null : d } })));
   if (scr?.stories?.length) {
@@ -2639,21 +2660,22 @@ function onChat(m) {
     S.chat.unread++;
     toast('Claude hat im Chat geantwortet.', 'ai');
   }
+  if (W.open && werkNode()) keepFocus(W.chat, () => renderWerkChat(werkNode()));
   if (S.mode === 'prototype') return;
   if (S.rightTab === 'chat') renderRight();
   else updateChatTab();
 }
 function markWorking(ref) {
   S.working.set(ref, Date.now());
-  for (const fr of S.frames.values()) if (fr.ref === ref) fr.el?.classList.add('working');
+  for (const fr of [...S.frames.values(), ...W.frames.values()]) if (fr.ref === ref) fr.el?.classList.add('working');
   clearTimeout(markWorking.timer);
   markWorking.timer = setTimeout(() => {
     const now = Date.now();
     for (const [r, t] of S.working) if (now - t > 5000) S.working.delete(r);
-    for (const fr of S.frames.values()) fr.el?.classList.toggle('working', S.working.has(fr.ref));
+    for (const fr of [...S.frames.values(), ...W.frames.values()]) fr.el?.classList.toggle('working', S.working.has(fr.ref));
   }, 5200);
 }
-async function sendChat(text, kind) {
+async function sendChat(text, kind, opts = {}) {
   const t = String(text || '').trim();
   if (!t) return false;
   if (!S.chat.connected) {
@@ -2661,7 +2683,7 @@ async function sendChat(text, kind) {
     return false;
   }
   try {
-    const r = await api('/api/chat', { text: t, selection: kind || S.chat.attach ? selectionMeta() : null, kind: kind || null });
+    const r = await api('/api/chat', { text: t, selection: opts.selection || (kind || S.chat.attach ? selectionMeta() : null), kind: kind || null, context: opts.context?.length ? opts.context : null });
     onChat(r.message);
     return true;
   } catch (e) {
@@ -2695,7 +2717,8 @@ function chatItem(m) {
   }
   const a = m.meta || {};
   const where = [a.titel, a.element].filter(Boolean).join(' · ');
-  return h('div', { class: 'cmsg user' }, h('div', { class: 'cbody' }, m.text), h('div', { class: 'cmeta' }, where ? `${where} · ` : '', `${time} · ${m.status || ''}`));
+  const ctx = (m.context || []).length ? h('div', { class: 'cctx' }, ...m.context.map(x => h('span', { class: 'chip sm' }, `↖ ${x.variante || x.screen}${x.element ? ` · ${x.element}` : ''}`))) : null;
+  return h('div', { class: 'cmsg user' }, ctx, h('div', { class: 'cbody' }, m.text), h('div', { class: 'cmeta' }, where ? `${where} · ` : '', `${time} · ${m.status || ''}`));
 }
 function chatPane(pane) {
   const c = S.chat;
@@ -2862,8 +2885,9 @@ function variantInspector(pane, n, ref) {
       const r = await flowOp({ op: 'discardVariant', id: n.id, ref });
       if (r) select({ node: n.id });
     }, false, 'danger'),
-    btn('Code', () => { S.rightTab = 'code'; renderRight(); })));
-  pane.append(h('p', { class: 'hint' }, 'Tauschen macht die Variante zum Screen im Flow; die bisherige Fassung bleibt als Variante erhalten.'));
+    btn('Code', () => { S.rightTab = 'code'; renderRight(); }),
+    btn('In der Werkstatt vergleichen ↗', () => openWerk(n.id))));
+  pane.append(h('p', { class: 'hint' }, 'Tauschen macht die Variante zum Screen im Flow; die bisherige Fassung bleibt als Variante erhalten. In der Werkstatt wählst du mit Begründung.'));
   if (scr?.lint) {
     const l = scr.lint;
     pane.append(h('div', { class: 'grp' }, 'Design System', h('em', {}, `${l.score.pct} % aus ${S.data.ds.name || 'DS'}`)));
@@ -3064,6 +3088,412 @@ function renderMenu() {
 }
 addEventListener('pointerdown', e => { if (S.menu && !e.target.closest?.('#radial')) closeMenu(); }, true);
 
+// ---------- Werkstatt: Fassungen eines Screens als eigener Screen ----------
+// Öffnet über dem Canvas und zeigt Original und Varianten nebeneinander als echte Frames.
+// Rechts gibt es nur den Chat: Was man markiert, geht als Kontext an Claude. Notizen hängen
+// an der Stelle in der Fassung. Gewählt wird mit Begründung und Signalen (Kernargument 1);
+// „Zurück zum Canvas“ führt wieder in den Flow.
+const NOTE_T = { gut: 'Gut', problem: 'Problem', frage: 'Frage', idee: 'Idee' };
+const SIG_KIND = { insight: 'Insight', pattern: 'Pattern', annahme: 'Annahme', frage: 'Frage' };
+
+const werkFlow = () => S.data?.flows.find(x => x.id === W.flowId) || null;
+const werkNode = () => werkFlow()?.nodes.find(n => n.id === W.node) || null;
+function werkOptions(n) {
+  return [
+    { ref: n.ref, label: n.title || n.id, mode: '', rationale: '', current: true },
+    ...(n.variants || []).map(v => ({ ref: v.ref, label: v.label || v.ref, mode: v.mode || '', rationale: v.rationale || '', current: false })),
+  ];
+}
+const werkLabel = ref => { const n = werkNode(); return (n && werkOptions(n).find(o => o.ref === ref)?.label) || ref; };
+const elName = (ref, id) => (id ? findEl(S.data.screens[ref]?.tree, id)?.node.name || '' : '');
+const inCtx = (ref, el) => W.ctx.some(c => c.ref === ref && c.el === el);
+const ctxText = c => `${werkLabel(c.ref)} · ${c.el ? `${c.el}${elName(c.ref, c.el) ? ` <${elName(c.ref, c.el)}>` : ''}` : 'ganze Fassung'}`;
+const ctxPayload = () => W.ctx.map(c => ({ screen: c.ref, variante: werkLabel(c.ref), element: c.el || '', komponente: elName(c.ref, c.el) }));
+function toggleCtx(ref, el) {
+  W.ctx = inCtx(ref, el) ? W.ctx.filter(c => !(c.ref === ref && c.el === el)) : [...W.ctx, { ref, el }];
+  renderWerk();
+}
+
+function openWerk(nodeId) {
+  const n = nodeById(nodeId);
+  if (!n || n.type !== 'screen') return;
+  closeMenu();
+  Object.assign(W, {
+    open: true, flowId: S.flowId, node: n.id, tool: 'select', ctx: [], hover: null, pick: null, form: null, editNote: null, draft: '', scrollNext: true,
+    visit: { decisions: new Set((S.data.decisions || []).map(d => d.file)), notes: new Set((S.data.notes || []).map(x => x.id)) },
+  });
+  if (!W.root) buildWerk();
+  W.root.hidden = false;
+  $('#app').inert = true;
+  renderWerk();
+  W.root.querySelector('.wback')?.focus();
+}
+function leaveWerk() {
+  if (!W.open) return;
+  const n = werkNode();
+  W.open = false;
+  W.root.hidden = true;
+  $('#app').inert = false;
+  for (const c of W.cols.values()) c.col.remove();
+  W.cols.clear();
+  W.frames.clear();
+  const decs = (S.data.decisions || []).filter(d => !W.visit.decisions.has(d.file));
+  const notes = (S.data.notes || []).filter(x => !W.visit.notes.has(x.id)).length;
+  const parts = [decs.length ? `${decs.map(d => `${d.id || 'Entscheidung'}: ${d.titel}`).join(' · ')} – im Flow.` : 'Noch nichts entschieden – die Fassungen bleiben, wie sie sind.'];
+  if (notes) parts.push(`${notes} neue ${notes === 1 ? 'Notiz' : 'Notizen'}.`);
+  toast(`Zurück aus der Werkstatt. ${parts.join(' ')}`, decs.length ? 'ai' : '');
+  if (n) select({ node: n.id });
+  else renderAll();
+}
+function werkKey(e) {
+  const typing = e.target.closest?.('input,textarea,select');
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    if (W.editNote) { W.editNote = null; renderWerk(); } else if (typing) e.target.blur(); else if (W.pick) { W.pick = null; renderWerk(); } else leaveWerk();
+    return;
+  }
+  if (!typing && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+}
+
+function buildWerk() {
+  W.head = h('header', { class: 'whead' });
+  W.colsEl = h('div', { class: 'wcols' });
+  W.stage = h('main', { class: 'wstage', 'aria-label': 'Fassungen' }, W.colsEl);
+  W.chat = h('aside', { class: 'wchat', 'aria-label': 'Chat mit Claude' });
+  W.root = h('section', { class: 'werk', id: 'werk', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Werkstatt' }, W.head, h('div', { class: 'wbody' }, W.stage, W.chat));
+  W.root.hidden = true;
+  document.body.append(W.root);
+}
+
+function renderWerk() {
+  if (!W.open || !S.data) return;
+  const n = werkNode();
+  if (!n) { leaveWerk(); return; }
+  keepFocus(W.root, () => {
+    renderWerkHead(n);
+    renderWerkCols(n);
+    renderWerkChat(n);
+  });
+}
+
+function renderWerkHead(n) {
+  const f = werkFlow();
+  const count = werkOptions(n).length;
+  fill(W.head,
+    h('button', { type: 'button', class: 'wback', title: 'Zurück zum Canvas (Esc)', onclick: leaveWerk }, '← Zurück zum Canvas'),
+    h('div', { class: 'wtitle' }, h('b', {}, `Werkstatt · „${n.title || n.id}“`), h('span', {}, `Flow „${f.title || f.id}“ · ${count} ${count === 1 ? 'Fassung' : 'Fassungen'}`)),
+    h('div', { class: 'wtools', role: 'group', 'aria-label': 'Werkzeug' },
+      ...[['select', '↖ Auswählen', 'Elemente markieren – sie kommen in den Chat-Kontext'], ['note', '✎ Notiz setzen', 'Eine Notiz an eine Stelle der Fassung setzen']].map(([id, label, title]) => h('button', {
+        type: 'button', 'data-key': `werk:tool:${id}`, 'aria-pressed': String(W.tool === id), title,
+        onclick: () => { W.tool = id; W.hover = null; renderWerk(); },
+      }, label))),
+    h('span', { class: 'whint' }, W.tool === 'note'
+      ? 'Tippe in eine Fassung, um dort eine Notiz zu setzen: Gut, Problem, Frage oder Idee.'
+      : 'Markiere Elemente oder tippe auf den Kopf einer Fassung – das kommt rechts in den Chat-Kontext.'));
+}
+
+function renderWerkCols(n) {
+  const opts = werkOptions(n);
+  const want = opts.map(o => o.ref);
+  for (const [ref, c] of W.cols) if (!want.includes(ref)) { c.col.remove(); W.cols.delete(ref); W.frames.delete(c.fr.id); }
+  const ds = devSize(n);
+  const k = Math.min(1, (ds.w <= 500 ? 300 : ds.w <= 900 ? 420 : 560) / ds.w);
+  const decs = (S.data.decisions || []).filter(d => d.knoten === n.id && d.flow === W.flowId);
+  const last = decs.reduce((a, d) => (!a || `${d.datum}${d.file}` > `${a.datum}${a.file}` ? d : a), null);
+  for (const o of opts) {
+    if (!W.cols.has(o.ref)) W.cols.set(o.ref, createWerkCol(o.ref));
+    updateWerkCol(W.cols.get(o.ref), o, n, k, ds, last);
+  }
+  // Nur umordnen, wenn nötig – ein umgehängtes iframe lädt neu.
+  const now = [...W.colsEl.children];
+  if (now.length !== want.length || now.some((el, i) => el !== W.cols.get(want[i]).col)) want.forEach(ref => W.colsEl.append(W.cols.get(ref).col));
+}
+
+function createWerkCol(ref) {
+  const head = h('button', { type: 'button', class: 'whd', 'data-key': `werk:head:${ref}` });
+  const ov = h('div', { class: 'wov' });
+  const box = h('div', { class: 'wframe' }, ov);
+  const layer = h('div', { class: 'wlayer' });
+  const wrap = h('div', { class: 'wwrap' }, box, layer);
+  const col = h('div', { class: 'wcol', 'data-ref': ref }, head, wrap);
+  const fr = { id: `w:${ref}`, werk: true, ref, story: '', v: S.dataV, url: '', iframe: null, next: null, boxes: {}, h: VH(), vh: VH(), w: VW(), k: 1, box, ov, el: col, failed: false };
+  W.frames.set(fr.id, fr);
+  ov.addEventListener('pointermove', e => {
+    if (W.tool !== 'select') return;
+    const p = werkPos(e, fr);
+    const id = hitTest(fr, p.x, p.y);
+    if (W.hover?.ref !== ref || W.hover?.el !== id) { W.hover = id ? { ref, el: id } : null; drawWerkOv(fr); }
+  });
+  ov.addEventListener('pointerleave', () => { if (W.hover?.ref === ref) { W.hover = null; drawWerkOv(fr); } });
+  ov.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const p = werkPos(e, fr);
+    if (W.tool === 'note') { addWerkNote(ref, (p.x / fr.w) * 100, (p.y / fr.h) * 100); return; }
+    const id = hitTest(fr, p.x, p.y);
+    if (id) toggleCtx(ref, id);
+  });
+  return { col, head, wrap, box, layer, ov, fr };
+}
+function werkPos(e, fr) {
+  const r = fr.ov.getBoundingClientRect();
+  const s = r.width / fr.w;
+  return { x: (e.clientX - r.left) / s, y: (e.clientY - r.top) / s };
+}
+
+function updateWerkCol(c, o, n, k, ds, last) {
+  const { fr } = c;
+  fr.ref = o.ref;
+  fr.story = n.story || '';
+  if (fr.w !== ds.w || fr.vh !== ds.h) { fr.w = ds.w; fr.vh = ds.h; fr.h = ds.h; fr.url = ''; }
+  fr.k = k;
+  c.box.style.width = `${ds.w}px`;
+  c.box.style.height = `${fr.h}px`;
+  c.box.style.transform = `scale(${k})`;
+  c.box.style.setProperty('--k', String(k));
+  c.wrap.style.width = `${ds.w * k}px`;
+  c.wrap.style.height = `${fr.h * k}px`;
+  c.col.style.width = `${ds.w * k}px`;
+  const l = S.data.screens[o.ref]?.lint;
+  const whole = inCtx(o.ref, null);
+  const marked = W.ctx.filter(x => x.ref === o.ref).length;
+  const chosen = last && last.gewaehlt === o.ref;
+  c.col.classList.toggle('inctx', marked > 0);
+  c.col.classList.toggle('working', S.working.has(o.ref));
+  c.head.setAttribute('aria-pressed', String(whole));
+  c.head.title = whole ? 'Ganze Fassung aus dem Chat-Kontext nehmen' : 'Ganze Fassung in den Chat-Kontext';
+  c.head.onclick = () => toggleCtx(o.ref, null);
+  fill(c.head,
+    h('b', {}, o.label),
+    h('span', { class: 'wtags' },
+      o.current ? h('span', { class: 'tag ok' }, 'im Flow') : h('span', { class: `tag ${o.mode === 'free' ? 'warn' : o.mode === 'original' ? '' : 'ai'}` }, MODE_LABEL[o.mode] || o.mode || 'Variante'),
+      chosen ? h('span', { class: 'tag ok' }, `✓ ${last.id || 'entschieden'}`) : null,
+      l ? h('span', { class: `tag ${l.errors.length ? 'bad' : l.score.pct < 100 ? 'warn' : ''}` }, l.errors.length ? `${l.errors.length} Fehler` : `DS ${l.score.pct} %`) : null,
+      marked ? h('span', { class: 'tag sel' }, `↖ ${marked}`) : null),
+    o.rationale ? h('small', {}, o.rationale) : null);
+  const notes = (S.data.notes || []).filter(x => x.ref === o.ref);
+  fill(c.layer,
+    ...notes.map((x, i) => h('button', {
+      type: 'button', class: `wpin t-${x.typ}`, style: `left:${x.x}%;top:${x.y}%`, 'data-key': `pin:${x.id}`,
+      title: `${NOTE_T[x.typ] || x.typ}: ${x.text || 'ohne Text'}`,
+      'aria-label': `Notiz ${i + 1}, ${NOTE_T[x.typ] || x.typ}: ${x.text || 'ohne Text'} – bearbeiten`,
+      onclick: () => { W.editNote = x.id; renderWerk(); },
+    }, String(i + 1))),
+    ...notes.filter(x => x.id === W.editNote).map(noteEditor));
+  drawWerkOv(fr);
+  ensureIframe(fr);
+}
+
+function drawWerkOv(fr) {
+  const mark = (b, cls, label) => h('div', { class: cls, style: `left:${b[0]}px;top:${b[1]}px;width:${b[2]}px;height:${b[3]}px` }, h('span', {}, label));
+  const out = W.ctx.filter(c => c.ref === fr.ref && c.el && fr.boxes[c.el]).map(c => mark(fr.boxes[c.el], 'wsel', c.el));
+  if (W.hover?.ref === fr.ref && fr.boxes[W.hover.el] && !inCtx(fr.ref, W.hover.el)) out.push(mark(fr.boxes[W.hover.el], 'whov', W.hover.el));
+  fill(fr.ov, out);
+  fr.ov.classList.toggle('note', W.tool === 'note');
+}
+function werkMessage(fr, d, current) {
+  if (d.type === 'ready' || d.type === 'layout') {
+    if (!current) {
+      if (d.type !== 'ready') return;
+      promote(fr);
+    }
+    fr.boxes = d.boxes || {};
+    fr.failed = !!d.failed;
+    const nh = Math.max(fr.vh || VH(), Math.min(Math.round(d.height || 0), 6000));
+    if (nh !== fr.h) {
+      fr.h = nh;
+      const c = W.cols.get(fr.ref);
+      if (c) { c.box.style.height = `${nh}px`; c.wrap.style.height = `${nh * fr.k}px`; }
+    }
+    drawWerkOv(fr);
+  }
+  if (d.type === 'error' && current) fr.failed = true;
+}
+
+// ---------- Werkstatt: Notizen an der Stelle ----------
+async function noteOp(o) {
+  try {
+    const r = await api('/api/notes', o);
+    scheduleReload(r.files || [], r.v);
+    return r;
+  } catch (e) {
+    toast(e.message, 'bad');
+    return null;
+  }
+}
+async function addWerkNote(ref, x, y) {
+  const r = await noteOp({ op: 'add', ref, x, y, typ: 'gut', text: '' });
+  if (r) W.editNote = r.id;
+}
+function noteEditor(x) {
+  const input = h('input', { type: 'text', 'data-key': `note:${x.id}`, value: x.text || '', placeholder: 'Was fällt euch hier auf?', 'aria-label': 'Text der Notiz' });
+  const save = () => (input.value !== (x.text || '') ? noteOp({ op: 'update', id: x.id, text: input.value }) : null);
+  input.addEventListener('change', save);
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); W.editNote = null; renderWerk(); } });
+  requestAnimationFrame(() => { if (!document.activeElement || document.activeElement === document.body) input.focus(); });
+  return h('div', { class: 'wnote', style: x.y > 60 ? `bottom:calc(${100 - x.y}% + 16px)` : `top:calc(${x.y}% + 16px)` },
+    input,
+    h('div', { class: 'wtyps', role: 'group', 'aria-label': 'Art der Notiz' }, ...Object.entries(NOTE_T).map(([t, label]) => h('button', {
+      type: 'button', class: `t-${t}`, 'data-key': `note:${x.id}:${t}`, 'aria-pressed': String(x.typ === t),
+      onclick: () => noteOp({ op: 'update', id: x.id, typ: t, text: input.value }),
+    }, label))),
+    h('div', { class: 'btns' },
+      btn('Fertig', async () => { await save(); W.editNote = null; renderWerk(); }, false, 'pri'),
+      btn('Löschen', async () => { W.editNote = null; await noteOp({ op: 'remove', id: x.id }); }, false, 'danger')));
+}
+
+// ---------- Werkstatt: Chat mit Kontext, Aktionen, Wahl mit Begründung ----------
+function werkSend(text, kind) {
+  const n = werkNode();
+  return sendChat(text, kind, { selection: { flow: W.flowId, knoten: n.id, titel: n.title || n.id, screen: n.ref, werkstatt: 'ja' }, context: ctxPayload() });
+}
+function werkActions(n) {
+  const opts = werkOptions(n);
+  const title = n.title || n.id;
+  const list = opts.map(o => `„${o.label}“ (${o.ref})${o.current ? ' – im Flow' : ''}`).join(', ');
+  const hot = (werkFlow().edges || []).filter(e => e.from === n.id && e.el).map(e => e.el);
+  const refs = [...new Set(W.ctx.map(c => c.ref))];
+  const elRefs = [...new Set(W.ctx.filter(c => c.el).map(c => c.ref))];
+  const off = !S.chat.connected;
+  const out = [];
+  if (refs.length === 1 && opts.length > 1) out.push({ label: `„${werkLabel(refs[0])}“ wählen …`, cls: 'pick', disabled: W.pick === refs[0], run: () => openPick(refs[0]) });
+  if (elRefs.length >= 2) {
+    out.push({
+      label: 'Kombinieren → neue Variante', cls: 'go', disabled: off,
+      run: async () => {
+        const parts = W.ctx.filter(c => c.el).map(ctxText).join('; ');
+        const wish = W.draft.trim();
+        const ok = await werkSend(`Kombiniere die markierten Teile zu einer neuen Variante von „${title}“ (${n.ref}): ${parts}.${wish ? ` Wunsch: ${wish}` : ''} Lies vorher die Notizen des Teams (notes_list). Lege die Variante mit variant_create an (mode: "guided"), nur mit Komponenten aus dem Design System und mit den Patterns als Leitplanke; behalte die Hotspot-IDs ${hot.join(', ') || '(keine)'} bei. Nenne in rationale, welcher Teil aus welcher Fassung kommt, und antworte kurz per canvas_reply.`, 'kombinieren');
+        if (ok) { W.ctx = []; W.draft = ''; renderWerk(); }
+      },
+    });
+  }
+  if (opts.length < 2) {
+    out.push({ label: 'Varianten anlegen lassen', cls: 'go', disabled: off, run: () => werkSend(`Erzeuge 2 Varianten von „${title}“ (${n.ref}) mit variant_create – eine im Modus Strikt, eine im Modus Geführt. Behalte die Hotspot-IDs ${hot.join(', ') || '(keine)'} bei und nenne den Unterschied in einem Satz.`, 'varianten') });
+  } else {
+    out.push({ label: 'Unterschiede zusammenfassen', disabled: off, run: () => werkSend(`Fasse die Unterschiede der Fassungen von „${title}“ zusammen: ${list}. Kurz und für eine Entscheidung: Was kann welche Fassung, wo liegen Risiken? Beziehe die Notizen des Teams ein (notes_list). Antwort per canvas_reply.`, 'vergleich') });
+    out.push({ label: 'Signale je Fassung', disabled: off, run: () => werkSend(`Welche Signale stützen welche Fassung von „${title}“? Fassungen: ${list}. Nenne je Fassung Insights aus der Wissensbasis sowie Patterns und Regeln des Design Systems, die sie stützen oder ihnen widersprechen, und offene Annahmen – jeweils mit ID. Vorbilder anderer Apps sind keine Signale. Antwort per canvas_reply.`, 'signale') });
+  }
+  return out;
+}
+function openPick(ref) {
+  const n = werkNode();
+  const whyNot = {};
+  for (const o of werkOptions(n)) {
+    if (o.ref === ref) continue;
+    const probs = (S.data.notes || []).filter(x => x.ref === o.ref && x.typ === 'problem' && x.text).map(x => x.text);
+    if (probs.length) whyNot[o.ref] = probs.join(' ');
+  }
+  W.pick = ref;
+  W.form = { reason: '', whyNot, signals: new Set(), annahme: false, revisit: '' };
+  W.scrollNext = true;
+  renderWerk();
+}
+function decisionForm(n) {
+  const F = W.form;
+  const ref = W.pick;
+  const label = werkLabel(ref);
+  const others = werkOptions(n).filter(o => o.ref !== ref);
+  const notes = (S.data.notes || []).filter(x => x.ref === ref && x.text);
+  const basis = new Set([...(n.basis?.insights || []), ...(n.basis?.assumptions || [])]);
+  const order = { insight: 0, pattern: 1, annahme: 2, frage: 3 };
+  const sigs = [...(S.data.signals || [])].sort((a, b) => (basis.has(b.id) - basis.has(a.id)) || (order[a.kind] - order[b.kind]));
+  const strongNow = () => [...F.signals].some(id => ['insight', 'pattern'].includes(sigs.find(x => x.id === id)?.kind));
+  const status = h('p', { class: 'hint wstat' });
+  const go = btn('Wahl festhalten', async () => {
+    try {
+      const r = await api('/api/decision', {
+        flow: W.flowId, knoten: n.id, waehlt: ref, label, grund: F.reason, signale: [...F.signals], annahme: F.annahme,
+        verworfen: others.map(o => ({ ref: o.ref, warum: F.whyNot[o.ref] || '' })), wieder: F.revisit, beteiligte: ['Team'],
+      });
+      scheduleReload(r.files || [], r.v);
+      toast(`Festgehalten als ${r.id}: .wireflow/${r.file}${r.wechsel ? ' – die gewählte Fassung ist jetzt im Flow.' : ''}`, 'ai');
+      W.pick = null;
+      W.form = null;
+      W.ctx = W.ctx.filter(c => c.ref !== ref);
+      renderWerk();
+    } catch (e) {
+      toast(e.message, 'bad');
+    }
+  }, true, 'pri');
+  const check = () => {
+    const okReason = F.reason.trim().length >= 20;
+    const okSignal = strongNow() || F.annahme;
+    go.disabled = !(okReason && okSignal);
+    status.textContent = !okReason ? 'Mindestens ein Satz Begründung (20 Zeichen).' : !okSignal ? 'Nenne ein Insight oder Pattern – oder halte die Wahl ausdrücklich als Annahme fest.' : 'Wird in .wireflow/decisions/ festgehalten; die gewählte Fassung kommt in den Flow.';
+  };
+  const reason = h('textarea', { id: 'werk-reason', 'data-key': 'werk:reason', rows: '4', placeholder: 'Was gibt den Ausschlag – und für wen?' });
+  reason.value = F.reason;
+  reason.addEventListener('input', () => { F.reason = reason.value; check(); });
+  const whyRows = others.map(o => {
+    const inp = h('input', { type: 'text', id: `werk-wn-${o.ref}`, 'data-key': `werk:wn:${o.ref}`, placeholder: o.current ? 'z. B. was die Fassung im Flow nicht leistet' : 'z. B. was gegen diese Variante spricht' });
+    inp.value = F.whyNot[o.ref] || '';
+    inp.addEventListener('input', () => { F.whyNot[o.ref] = inp.value; });
+    return h('div', { class: 'wfld' }, h('label', { for: `werk-wn-${o.ref}` }, `Warum nicht „${o.label}“?`), inp);
+  });
+  const revisit = h('input', { type: 'text', id: 'werk-revisit', 'data-key': 'werk:revisit', placeholder: 'z. B. wenn ein Test etwas anderes zeigt' });
+  revisit.value = F.revisit;
+  revisit.addEventListener('input', () => { F.revisit = revisit.value; });
+  const chip = (id, text, title, kind, on, toggle) => h('button', { type: 'button', class: `wsig k-${kind}${basis.has(id) ? ' basis' : ''}`, 'data-key': `sig:${id}`, 'aria-pressed': String(on), title, onclick: toggle }, `${on ? '✓' : '+'} ${text}`);
+  const form = h('section', { class: 'wform', 'aria-label': `Wahl begründen: ${label}` },
+    h('div', { class: 'wfhead' }, h('b', {}, `Wahl: ${label}`), h('button', { type: 'button', class: 'x', 'aria-label': 'Wahl abbrechen', onclick: () => { W.pick = null; renderWerk(); } }, '×')),
+    notes.length ? h('div', { class: 'wfld' }, h('span', { class: 'wl' }, 'Notizen zu dieser Fassung'), ...notes.map(x => h('span', { class: 'wnoteline' }, h('i', { class: `t-${x.typ}` }, NOTE_T[x.typ] || x.typ), x.text))) : null,
+    h('div', { class: 'wfld' },
+      h('div', { class: 'wflabel' }, h('label', { for: 'werk-reason' }, 'Warum diese?'),
+        h('button', { type: 'button', class: 'linkbtn ai', disabled: !S.chat.connected, onclick: () => werkSend(`Schlag für „${n.title || n.id}“ eine Begründung in ein, zwei Sätzen vor, warum wir die Fassung „${label}“ (${ref}) nehmen – gestützt auf Signale aus der Wissensbasis und Patterns des Design Systems (mit IDs) und auf die Notizen des Teams (notes_list). Nicht festhalten – die Person entscheidet. Antwort per canvas_reply.`, 'begruendung') }, 'Claude um einen Vorschlag bitten')),
+      reason),
+    ...whyRows,
+    h('div', { class: 'wfld' }, h('span', { class: 'wl' }, 'Signale'),
+      h('div', { class: 'wsigs' },
+        ...sigs.map(sg => chip(sg.id, `${SIG_KIND[sg.kind] || sg.kind} ${sg.kind === 'pattern' ? sg.text : sg.id}`, `${sg.id}: ${sg.text}${sg.level ? ` (${sg.level})` : ''}${basis.has(sg.id) ? ' · Grundlage dieses Screens' : ''}`, sg.kind, F.signals.has(sg.id), () => { F.signals.has(sg.id) ? F.signals.delete(sg.id) : F.signals.add(sg.id); renderWerk(); })),
+        chip('annahme', 'ohne Signal – als Annahme', 'Ausdrücklich ohne Signal festhalten', 'annahme', F.annahme, () => { F.annahme = !F.annahme; renderWerk(); })),
+      h('small', { class: 'hint' }, 'Insights und Patterns zählen als Signal; Annahmen und Fragen werden mitgeführt. Notizen und Vorbilder sind keine Signale.')),
+    h('div', { class: 'wfld' }, h('label', { for: 'werk-revisit' }, 'Wieder prüfen, wenn … (optional)'), revisit),
+    status,
+    h('div', { class: 'btns' }, go));
+  check();
+  return form;
+}
+function renderWerkChat(n) {
+  const c = S.chat;
+  const prevScroll = W.chat.querySelector('.chatlist')?.scrollTop ?? 0;
+  const list = h('div', { class: 'chatlist', role: 'log', 'aria-live': 'polite' });
+  if (!c.messages.length) list.append(h('p', { class: 'hint' }, c.connected
+    ? 'Markiere Elemente in den Fassungen oder tippe auf den Kopf einer Fassung. Was markiert ist, steht unten im Kontext – dann beschreibst du, was Claude tun soll.'
+    : 'Dieser Canvas läuft ohne Claude-Sitzung (wireflow serve). Öffne ihn in Claude Code mit /wireflow:canvas – dann gehen Nachrichten direkt an Claude.'));
+  for (const m of c.messages) list.append(chatItem(m));
+  if (W.pick && W.form) list.append(decisionForm(n));
+  const ta = h('textarea', { 'data-key': 'werk:input', rows: '3', 'aria-label': 'Nachricht an Claude', placeholder: W.ctx.length ? 'Was soll Claude an den markierten Elementen ändern?' : 'Frag Claude etwas – oder markiere zuerst Elemente.' });
+  ta.value = W.draft;
+  ta.disabled = !c.connected;
+  ta.addEventListener('input', () => { W.draft = ta.value; });
+  const send = async () => {
+    const t = ta.value.trim();
+    if (!t) return;
+    if (await werkSend(t, 'werkstatt')) { W.draft = ''; W.ctx = []; W.scrollNext = true; renderWerk(); }
+  };
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+  const composer = h('div', { class: 'composer wcomp' },
+    h('div', { class: 'wacts' }, ...werkActions(n).map(a => h('button', { type: 'button', class: `wact ${a.cls || ''}`, 'data-key': `werk:act:${a.label}`, disabled: a.disabled, onclick: a.run }, a.label))),
+    h('div', { class: 'wctx' }, h('span', { class: 'wl' }, 'Kontext'),
+      W.ctx.length
+        ? [...W.ctx.map(x => h('span', { class: 'chip' }, `↖ ${ctxText(x)}`, h('button', { type: 'button', 'aria-label': `${ctxText(x)} aus dem Kontext nehmen`, onclick: () => toggleCtx(x.ref, x.el) }, '×'))),
+          h('button', { type: 'button', class: 'linkbtn', onclick: () => { W.ctx = []; renderWerk(); } }, 'Kontext leeren')]
+        : h('span', { class: 'hint' }, 'Noch nichts markiert.')),
+    ta,
+    h('div', { class: 'btns' }, btn('An Claude senden', send, !c.connected, 'ai')));
+  fill(W.chat,
+    h('div', { class: 'chathead' },
+      c.connected ? h('span', { class: 'pill' }, h('i'), h('span', {}, 'Claude Code verbunden')) : h('span', { class: 'pill off' }, h('i'), h('span', {}, 'Ohne Claude-Sitzung')),
+      h('b', {}, 'Chat mit Claude')),
+    list, composer);
+  const fresh = c.messages.length !== W.seen || W.scrollNext;
+  W.seen = c.messages.length;
+  W.scrollNext = false;
+  if (fresh) requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; });
+  else list.scrollTop = prevScroll;
+}
+
 // ---------- Kopf, Status, Modus ----------
 // Darstellung des Werkzeugs: wie das System, dunkel oder hell (wie im Click-Dummy)
 const THEMES = ['auto', 'dark', 'light'];
@@ -3131,6 +3561,7 @@ function renderAll() {
   renderLeft();
   renderRight();
   renderStatus();
+  if (W.open) renderWerk();
 }
 function setMode(m) {
   S.mode = m;
@@ -3155,6 +3586,7 @@ function toast(msg, kind = '') {
 
 // ---------- Tastatur und Kopfzeile ----------
 addEventListener('keydown', e => {
+  if (W.open) { werkKey(e); return; }
   if (S.menu && e.key === 'Escape') { e.preventDefault(); closeMenu(); return; }
   if (S.picker && e.key === 'Escape') { e.preventDefault(); closePicker(); return; }
   const typing = e.target.closest?.('input,textarea,select,[contenteditable]');

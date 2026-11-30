@@ -49,7 +49,23 @@
         "assumptions": [
           "ann_slot_5min"
         ]
-      }
+      },
+      "variants": [
+        {
+          "ref": "screens/profil--naechster.screen.tsx",
+          "mode": "guided",
+          "label": "Nächster Termin zuerst",
+          "rationale": "Der nächste freie Termin steht oben – wer kurzfristig bucht, ist mit einem Tipp fertig.",
+          "by": "Claude"
+        },
+        {
+          "ref": "screens/profil--frei.screen.tsx",
+          "mode": "strict",
+          "label": "Freie Termine je Tag",
+          "rationale": "Zeigt je Tag, wie viele Termine frei sind, und nennt die Uhrzeit im Button.",
+          "by": "Claude"
+        }
+      ]
     },
     {
       "id": "dec_login",

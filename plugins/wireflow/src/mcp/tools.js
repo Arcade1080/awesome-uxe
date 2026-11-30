@@ -11,6 +11,8 @@ import { applyFlowOp } from '../core/flows.js';
 import { initProject } from '../core/init.js';
 import { walk, getAttr, textOf, findById } from '../core/jsx.js';
 import { createBridge } from './bridge.js';
+import { loadNotes } from '../core/notes.js';
+import { recordDecision } from '../core/decisions.js';
 import { journeyGaps } from '../core/journey.js';
 import { saveJourney } from '../core/journeys.js';
 
@@ -32,6 +34,7 @@ const DESCRIBE = {
   screen_get: a => `Liest ${a.ref}`,
   screen_lint: a => `Prüft ${a.ref || 'alle Screens'}`,
   variant_create: a => `Legt Variante „${a.label || a.mode}“ von ${a.ref} an`,
+  decision_record: a => `Hält Entscheidung fest: ${a.waehlt}`,
   flow_edit: a => `Flow: ${a.op}${a.title ? ` „${a.title}“` : ''}`,
   flow_upsert: () => 'Schreibt den Flow',
   flow_get: () => 'Liest den Flow',
@@ -315,7 +318,7 @@ export const TOOLS = [
   },
   {
     name: 'canvas_inbox',
-    description: 'Offene Nachrichten aus dem Chat des Canvas (mit Auswahl-Kontext). Aufrufen, wenn ein Hook oder die Person auf wartende Canvas-Nachrichten hinweist; danach mit canvas_reply antworten.',
+    description: 'Offene Nachrichten aus dem Chat des Canvas (mit Auswahl-Kontext; aus der Werkstatt zusätzlich „kontext“: markierte Elemente in Varianten mit Screen-Datei und data-wf). Aufrufen, wenn ein Hook oder die Person auf wartende Canvas-Nachrichten hinweist; danach mit canvas_reply antworten. Änderungen nur an den markierten Elementen der genannten Screen-Dateien.',
     inputSchema: obj({}),
     run: () => {
       const offen = bridgeFor().inbox();
@@ -358,6 +361,37 @@ export const TOOLS = [
         pruefung: r.lint,
         ...(fehlend.length ? { fehlendeHotspots: fehlend, hinweis: 'Diese Hotspot-IDs fehlen – nach dem Tauschen wären Verbindungen kaputt.' } : {}),
       };
+    },
+  },
+  {
+    name: 'notes_list',
+    description: 'Notizen des Teams an Screens und Varianten (gut, problem, frage, idee) aus .wireflow/notes.json. Vor Vergleichen, Kombinationen und Entscheidungen lesen. Notizen sind keine Signale – sie zeigen, was das Team denkt.',
+    inputSchema: obj({ ref: str('Screen-Datei, z. B. screens/profil.screen.tsx (optional)') }),
+    run: ({ ref } = {}) => {
+      const notes = loadNotes(model()).filter(n => !ref || n.ref === ref);
+      return notes.length ? { notizen: notes } : { notizen: [], hinweis: 'Keine Notizen.' };
+    },
+  },
+  {
+    name: 'decision_record',
+    description: 'Hält eine Designentscheidung für einen Screen fest (.wireflow/decisions/*.md) und setzt die gewählte Variante in den Flow. Kernargument: Die Entscheidung nennt ihre Signale – Insights (ins_…), Patterns des Design Systems (pattern:<id>), dazu Annahmen (ann_…) und offene Fragen (q_…). Ohne Insight oder Pattern nur mit annahme: true. Nur auf Wunsch der Person, nicht eigenmächtig.',
+    inputSchema: obj({
+      flow: str('Flow-ID'),
+      knoten: str('ID des Screen-Knotens, z. B. scr_profil'),
+      waehlt: str('Screen-Datei der gewählten Fassung (Original oder Variante)'),
+      grund: str('Begründung in ein, zwei Sätzen – für wen, was gibt den Ausschlag'),
+      signale: { type: 'array', items: { type: 'string' }, description: 'IDs der Signale' },
+      verworfen: { type: 'array', items: obj({ ref: str('Screen-Datei'), warum: str('warum nicht') }, ['ref']), description: 'Warum nicht die anderen Fassungen' },
+      annahme: { type: 'boolean', description: 'true: ausdrücklich ohne Signal, als Annahme' },
+      wieder: str('Wann wieder prüfen'),
+      beteiligte: { type: 'array', items: { type: 'string' } },
+      status: { type: 'string', enum: ['vorgeschlagen', 'entschieden'] },
+    }, ['flow', 'knoten', 'waehlt', 'grund']),
+    run: args => {
+      const m = model();
+      const r = recordDecision(m, { ...args, beteiligte: args.beteiligte || ['Claude'] });
+      if (r.wechsel) applyFlowOp(model(), args.flow, { op: 'promoteVariant', id: args.knoten, ref: r.gewaehlt });
+      return { festgehalten: r.id, datei: `${WF}/${r.file}`, imFlow: r.gewaehlt };
     },
   },
   {

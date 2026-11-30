@@ -67,12 +67,25 @@ function metaOf(sel = {}) {
   return out;
 }
 
+// Kontext aus der Werkstatt: markierte Elemente in Varianten (auch mehrere Screens).
+function contextOf(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 30).map(x => ({
+    screen: clip(x?.screen || '', 200),
+    variante: clip(x?.variante || '', 120),
+    element: clip(x?.element || '', 80),
+    komponente: clip(x?.komponente || '', 80),
+  })).filter(x => x.screen);
+}
+const ctxItem = x => `${x.variante ? `„${x.variante}“ ` : ''}(${x.screen}): ${x.element ? `Element ${x.element}${x.komponente ? ` <${x.komponente}>` : ''}` : 'ganzer Screen'}`;
+
 // Eine Zeile pro Nachricht für den Monitor (Zeilenumbrüche würden mehrere Meldungen erzeugen).
 export function monitorLine(p) {
   const a = p.meta || {};
   const text = String(p.text).replace(/\s*\n+\s*/g, ' ⏎ ').slice(0, 1500);
   const where = [a.titel && `„${a.titel}“`, a.screen, a.variante && `Variante ${a.variante}`, a.element && `Element ${a.element}${a.komponente ? ` <${a.komponente}>` : ''}`].filter(Boolean).join(' · ');
-  return `Nachricht aus dem Wireflow-Canvas (chat_id ${p.id}): „${text}“${where ? ` – Auswahl: ${where}` : ''} – mit canvas_inbox abholen, erledigen und mit canvas_reply (chat_id ${p.id}) antworten.`;
+  const ctx = (p.context || []).length ? ` – Kontext (markiert): ${p.context.map(ctxItem).join('; ').slice(0, 800)}` : '';
+  return `Nachricht aus dem Wireflow-Canvas (chat_id ${p.id}): „${text}“${where ? ` – Auswahl: ${where}` : ''}${ctx} – mit canvas_inbox abholen, erledigen und mit canvas_reply (chat_id ${p.id}) antworten.`;
 }
 
 function channelText(m) {
@@ -83,7 +96,8 @@ function channelText(m) {
     a.variante && `Variante ${a.variante}`,
     a.element && `Element ${a.element}${a.komponente ? ` <${a.komponente}>` : ''}`,
   ].filter(Boolean).join(' ');
-  return ctx ? `${m.text}\n\n[Auswahl im Canvas: ${ctx}]` : m.text;
+  const marked = (m.context || []).length ? `\n\n[Markiert in der Werkstatt:\n${m.context.map(x => `- ${ctxItem(x)}`).join('\n')}]` : '';
+  return (ctx ? `${m.text}\n\n[Auswahl im Canvas: ${ctx}]` : m.text) + marked;
 }
 
 export function createBridge({ root, notify = null } = {}) {
@@ -110,7 +124,7 @@ export function createBridge({ root, notify = null } = {}) {
   };
   const persist = () => {
     const file = inboxPath(root);
-    const pending = open().map(m => ({ id: m.id, text: m.text, meta: m.meta, time: m.time, status: m.status }));
+    const pending = open().map(m => ({ id: m.id, text: m.text, meta: m.meta, ...(m.context ? { context: m.context } : {}), time: m.time, status: m.status }));
     try {
       if (!pending.length) { fs.rmSync(file, { force: true }); return; }
       fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -128,11 +142,12 @@ export function createBridge({ root, notify = null } = {}) {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-    userMessage({ text, selection, kind } = {}) {
+    userMessage({ text, selection, kind, context } = {}) {
       const body = clip(text, 8000).trim();
       if (!body) throw new Error('Leere Nachricht');
       const meta = metaOf({ ...(selection || {}), art: kind });
-      const m = push({ id: id('c'), role: 'user', text: body, meta, time: new Date().toISOString(), status: 'gesendet' });
+      const ctx = contextOf(context);
+      const m = push({ id: id('c'), role: 'user', text: body, meta, ...(ctx.length ? { context: ctx } : {}), time: new Date().toISOString(), status: 'gesendet' });
       persist();
       // Läuft der Monitor, stellt er zu – sonst käme die Nachricht doppelt an.
       if (notify && !monitorAlive(root)) notify('notifications/claude/channel', { content: channelText(m), meta: { chat_id: m.id, ...meta } });
@@ -151,7 +166,7 @@ export function createBridge({ root, notify = null } = {}) {
       const p = open();
       p.forEach(m => { if (m.status === 'gesendet') setStatus(m, 'gelesen'); });
       persist();
-      return p.map(m => ({ chat_id: m.id, text: m.text, auswahl: m.meta, zeit: m.time }));
+      return p.map(m => ({ chat_id: m.id, text: m.text, auswahl: m.meta, ...(m.context ? { kontext: m.context } : {}), zeit: m.time }));
     },
     activity({ tool, ref, text }) {
       return push({ id: id('a'), role: 'activity', tool, ref: ref || null, text: clip(text, 300), time: new Date().toISOString() });

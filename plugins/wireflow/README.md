@@ -54,6 +54,8 @@ Das Beispiel enthält ein kleines, fiktives Design System (Acme UI: 14 Komponent
 ├── knowledge/                   insights.json, assumptions.json, questions.json
 ├── research/                    Rohmaterial (pseudonymisiert), Testaufgaben
 ├── journeys/*.journey.json      Story Map: Phasen → Schritte → Pain Points → Bedarfe → Anforderungen → Screens
+├── decisions/*.md               Entscheidungen mit Begründung, Signalen und dem, was verworfen wurde
+├── notes.json                   Notizen des Teams an Screens und Varianten (Gut, Problem, Frage, Idee)
 ├── flows/*.flow.json            Screens, Entscheidungen, Kanten von Elementen zu Zielen
 ├── screens/*.screen.tsx         Screen-Module: React aus DS-Komponenten
 ├── screens/*.stories.tsx        Zustände als Stories (CSF 3, auch in Storybook nutzbar)
@@ -87,7 +89,7 @@ Regeln: nur Komponenten aus dem Manifest, kein HTML, kein `style`/`className`, P
 |---|---|---|
 | Skills | `skills/*/SKILL.md` | `/wireflow:init`, `ds`, `research`, `journey`, `flow`, `hifi`, `canvas`, `prototype`, `review`, `export`; Methodenwissen in `ux-methods` |
 | Subagents | `agents/*.md` | `ds-curator`, `journey-analyst`, `flow-architect`, `ui-composer`, `ux-critic`, `research-scout` |
-| MCP-Server | `.mcp.json` → `wireflow mcp` | 26 Werkzeuge: Projekt, DS, Journeys, Flows, Screens, Varianten, Wissen, Canvas und Chat, Export, Rückgängig; zugleich Kanal für den Chat im Canvas |
+| MCP-Server | `.mcp.json` → `wireflow mcp` | 28 Werkzeuge: Projekt, DS, Journeys, Flows, Screens, Varianten, Notizen und Entscheidungen, Wissen, Canvas und Chat, Export, Rückgängig; zugleich Kanal für den Chat im Canvas |
 | Hooks | `hooks/hooks.json` | `SessionStart`: Projektstatus als Kontext; `PostToolUse`: prüft jede Datei unter `.wireflow/` – Fehler gehen an Claude zurück; `UserPromptSubmit` und `Stop`: wartende Nachrichten aus dem Canvas-Chat, falls kein Kanal läuft |
 | Monitor | `plugin.json` → `experimental.monitors` | `canvas-chat`: stellt Chat-Nachrichten und Aufträge aus dem Canvas sofort in der Sitzung zu |
 | Kanal | `plugin.json` → `channels` | optionaler zweiter Weg (Research Preview), still, solange der Monitor läuft |
@@ -123,6 +125,21 @@ Keine Laufzeit-Abhängigkeiten: Das Plugin nutzt nur Node.js; React und esbuild 
   - **Code**, **Chat**.
 - **Lückenkarten:** Fehlende Pfade, Sackgassen, unerreichbare Screens und fehlende Hotspots stehen als Karte am Ort – mit „Mit Claude entwerfen“ oder einer direkten Aktion.
 - **Varianten** liegen gestrichelt unter dem Original (`screens/<name>--<variante>.screen.tsx`), mit Modus, Begründung und DS-Prüfung. *Tauschen* macht eine Variante zum Screen im Flow, *Verwerfen* löscht sie (rückgängig mit ⌘/Strg+Z).
+
+### Werkstatt: Fassungen vergleichen, ändern, wählen
+
+![Werkstatt: drei Fassungen von „Profil & Termine“ nebeneinander, markierte Elemente im Chat-Kontext](docs/werkstatt.png)
+
+Hat ein Screen Varianten, zeigt sein Frame-Titel `◇ 3`. Ein Klick darauf – oder *In der Werkstatt öffnen* im Inspector – öffnet die Werkstatt als eigenen Screen über dem Canvas. *Zurück zum Canvas* (oder Esc) führt wieder in den Flow.
+
+- **Nebeneinander:** Original und Varianten als echte Frames, mit Modus, Begründung und DS-Prüfung im Kopf. Ohne Varianten bietet der Chat „Varianten anlegen lassen“ an.
+- **Markieren = Kontext:** Mit *↖ Auswählen* markierst du Elemente, auch in mehreren Fassungen; ein Klick auf den Kopf nimmt die ganze Fassung. Alles Markierte steht unten im Chat unter *Kontext* und geht mit der Nachricht an Claude – mit Screen-Datei, `data-wf` und Komponente.
+- **Rechts nur der Chat**, mit Aktionen passend zum Kontext:
+  - eine Fassung markiert → *„…“ wählen …*;
+  - Elemente aus mehreren Fassungen → *Kombinieren → neue Variante*: Claude legt mit `variant_create` eine Kombination an und nennt, was woher kommt;
+  - immer → *Unterschiede zusammenfassen* und *Signale je Fassung*.
+- **Notizen an der Stelle:** *✎ Notiz setzen*, dann in eine Fassung tippen – Gut, Problem, Frage oder Idee. Sie liegen in `.wireflow/notes.json`, Claude liest sie mit `notes_list`. Notizen sind keine Signale.
+- **Wählen mit Begründung:** Begründung, „Warum nicht …“ je anderer Fassung (aus Problem-Notizen vorbelegt) und Signale – Insights der Wissensbasis und Patterns des Design Systems, dazu Annahmen und offene Fragen. Ohne Insight oder Pattern nur ausdrücklich als Annahme. *Wahl festhalten* schreibt `.wireflow/decisions/<datum>-….md` und setzt die gewählte Fassung in den Flow; der Kopf zeigt `✓ E-2`. Claude kann dasselbe mit `decision_record`.
 
 ![Design-Panel: Style eines Buttons mit verwendeten Tokens, Kontrast und „Anders gestalten“](docs/props-und-style.png)
 
