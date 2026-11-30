@@ -13,35 +13,79 @@
       "id": "scr_suche",
       "type": "screen",
       "title": "Suche",
-      "ref": "screens/suche.screen.tsx",
-      "x": 0,
+      "ref": "screens/suche--haeufige-beschwerden.screen.tsx",
+      "x": -80,
       "y": 0,
       "basis": {
         "insights": [
           "ins_frei"
         ]
-      }
+      },
+      "variants": [
+        {
+          "ref": "screens/suche--beschwerde-zuerst.screen.tsx",
+          "mode": "strict",
+          "label": "Beschwerde zuerst",
+          "rationale": "Das Feld f_fach fragt zuerst nach der Beschwerde, mit Beispiel-Platzhalter und einem kurzen Hinweis darunter, damit niemand die Fachrichtung kennen muss (ins_fach, belegt).",
+          "by": "Claude"
+        },
+        {
+          "ref": "screens/suche.screen.tsx",
+          "mode": "original",
+          "label": "Vorherige Fassung"
+        },
+        {
+          "ref": "screens/suche--zwei-fragen.screen.tsx",
+          "mode": "guided",
+          "label": "Zwei Fragen",
+          "rationale": "Der Screen ist in zwei klar gewichtete Fragen geteilt: Oben steht groß „Was haben Sie?“ mit Beschwerde-Feld und Hinweis (ins_fach, belegt), darunter eine zweite Gruppe „Wo und wann?“ mit Ort, Zeitraum und Versicherung.",
+          "by": "Claude"
+        },
+        {
+          "ref": "screens/suche--rahmen-zuerst.screen.tsx",
+          "mode": "guided",
+          "label": "Rahmen zuerst",
+          "rationale": "Versicherung und Zeitraum stehen als Rahmen ganz oben, und ein Hinweis verspricht nur Praxen mit Kassenzulassung und freien Terminen, damit beides schon vor der Suche feststeht (ins_frei, belegt).",
+          "by": "Claude"
+        }
+      ]
     },
     {
       "id": "scr_ergebnisse",
       "type": "screen",
       "title": "Ergebnisse",
       "ref": "screens/ergebnisse.screen.tsx",
-      "x": 520,
+      "x": 410,
       "y": 0,
       "basis": {
         "insights": [
           "ins_frei"
         ]
-      }
+      },
+      "variants": [
+        {
+          "ref": "screens/ergebnisse--termin-zuerst.screen.tsx",
+          "mode": "free",
+          "label": "Termin zuerst",
+          "rationale": "Statt einer Praxisliste steht der früheste freie Termin groß als Antwort oben, darunter Tage als Zeitachse und weitere Praxen nur als Ausweichoption. DS-Lücke: Es gibt kein Zeitslot-Raster und keine hervorgehobene Hero-Karte, darum sind es ChipGroup und eine normale Card.",
+          "by": "Claude"
+        },
+        {
+          "ref": "screens/ergebnisse--empfehlung.screen.tsx",
+          "mode": "free",
+          "label": "Empfehlung",
+          "rationale": "Die App fragt, was der Person wichtig ist, empfiehlt danach eine Praxis mit Begründung und zeigt die Alternativen als knappen Vergleich statt als gleichrangige Karten. DS-Lücken: Es gibt keine Vergleichstabelle und keine Kartenansicht, darum stehen SummaryList und eine Text-Zeile mit Pin-Icon an ihrer Stelle.",
+          "by": "Claude"
+        }
+      ]
     },
     {
       "id": "scr_profil",
       "type": "screen",
       "title": "Profil & Termine",
       "ref": "screens/profil.screen.tsx",
-      "x": 1040,
-      "y": 0,
+      "x": 1050,
+      "y": 10,
       "basis": {
         "insights": [
           "ins_slot_weg"
@@ -49,28 +93,53 @@
         "assumptions": [
           "ann_slot_5min"
         ]
-      }
+      },
+      "variants": [
+        {
+          "ref": "screens/profil--beleg-ueber-dem-button.screen.tsx",
+          "mode": "free",
+          "label": "Beleg über dem Button",
+          "rationale": "Der leere Raum über dem Button wird zu einem kleinen Beleg der Auswahl (Praxis, Tag, Uhrzeit, Reservierung), und der Button nennt den konkreten Termin, damit man vor dem Weiter sieht, was man nimmt. Lücke im DS: Es fehlt eine fixierte Aktionsleiste, die beim Scrollen unten bleibt, deshalb sitzt der Beleg hier nur über Spacer am Ende.",
+          "by": "Claude"
+        },
+        {
+          "ref": "screens/profil--daumenzone.screen.tsx",
+          "mode": "free",
+          "label": "Daumenzone",
+          "rationale": "Der Spacer wandert nach oben unter die Praxiskarte, sodass Tag, Uhrzeit, Reservierungshinweis und Button gemeinsam unten in der Daumenzone liegen und die Wahl mit einer Hand gelingt. Dass das einhändig schneller geht, ist eine Annahme. Lücke im DS: Es fehlt ein Bottom Sheet für die Terminwahl, deshalb ist es hier mit Spacer nur angedeutet.",
+          "by": "Claude"
+        }
+      ]
     },
     {
       "id": "dec_login",
       "type": "decision",
       "label": "Angemeldet?",
       "var": "angemeldet",
-      "x": 1560,
-      "y": 300
+      "x": 1600,
+      "y": 350
     },
     {
       "id": "scr_login",
       "type": "screen",
       "title": "Anmelden",
       "ref": "screens/login.screen.tsx",
-      "x": 1560,
-      "y": 1000,
+      "x": 1510,
+      "y": 910,
       "basis": {
         "assumptions": [
           "ann_konto"
         ]
-      }
+      },
+      "variants": [
+        {
+          "ref": "screens/login--ohne-passwort.screen.tsx",
+          "mode": "guided",
+          "label": "Ohne Passwort",
+          "rationale": "Neuer Login ohne Passwort: Man gibt nur die E-Mail ein und bekommt einen Anmeldelink, der Gast-Weg bleibt gleichwertig daneben. Dass das schneller geht, ist eine Annahme; ob Leute ohne Konto buchen würden, ist die offene Frage q_gast.",
+          "by": "Claude"
+        }
+      ]
     },
     {
       "id": "scr_pruefen",
@@ -106,6 +175,15 @@
           "ins_erinnerung"
         ]
       }
+    },
+    {
+      "id": "scr_fehlerfall",
+      "type": "screen",
+      "title": "Fehlerfall",
+      "ref": "screens/fehlerfall.screen.tsx",
+      "x": 2620,
+      "y": 860,
+      "exit": true
     }
   ],
   "edges": [
@@ -178,6 +256,17 @@
       "to": "scr_bestaetigung",
       "label": "Ja",
       "when": "slotFrei"
+    },
+    {
+      "from": "scr_suche",
+      "to": "scr_login",
+      "label": "Weiter"
+    },
+    {
+      "from": "dec_slot",
+      "to": "scr_fehlerfall",
+      "label": "Nein",
+      "when": "else"
     }
   ]
 }

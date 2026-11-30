@@ -7,3 +7,5 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Standard: Story = { args: termin.ergebnisse };
+export const Fehler: Story = { args: termin.ergebnisseFehler };
+export const Offline: Story = { args: { ...termin.ergebnisse, offline: termin.ergebnisseOffline } };

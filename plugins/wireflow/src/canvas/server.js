@@ -113,9 +113,15 @@ async function buildBundle(root) {
   const failed = {};
   for (const s of Object.values(m.screens)) if (s.error) failed[s.ref] = s.error;
   const rel = f => './' + path.relative(m.wf, f).split(path.sep).join('/');
-  // Varianten haben keine eigenen Stories: Sie bekommen die Daten (Args) des Originals.
+  // Varianten haben keine eigenen Stories: Sie bekommen die Daten (Args) des Screens ihres
+  // Knotens, der Stories hat – auch wenn eine Variante zum aktiven Screen gemacht wurde und
+  // das Original nun unter den Varianten steht.
   const parentOf = {};
-  for (const f of m.flows) for (const n of f.nodes || []) for (const v of n.variants || []) parentOf[v.ref] = n.ref;
+  for (const f of m.flows) for (const n of f.nodes || []) {
+    const group = [n.ref, ...(n.variants || []).map(v => v.ref)].filter(Boolean);
+    const host = group.find(r => m.screens[r]?.storiesFile);
+    if (host) for (const r of group) if (r !== host) parentOf[r] = host;
+  }
   for (let attempt = 0; attempt < 4; attempt++) {
     const list = Object.values(m.screens).filter(s => !failed[s.ref]);
     const lines = ["import { createElement as h } from 'react';", "import { createRoot } from 'react-dom/client';"];
@@ -379,12 +385,6 @@ ${err ? `<script>window.__wfError(${forScript(err)})</script>` : `<script src="/
       const files = ownWrite([`${WF}/${r.ref}`], by);
       return send(res, 200, { ok: true, ...r, v: st.v, files });
     }
-    if (p === '/api/flow') {
-      const m = loadProject(root);
-      const r = applyFlowOp(m, body.flow, body);
-      const f = loadProject(root).flows.find(x => x.id === r.flow);
-      const list = [`${WF}/${f.file}`];
-      if (r.ref) list.push(`${WF}/${r.ref}`, `${WF}/${r.ref.replace(/\.screen\.tsx$/, '.stories.tsx')}`);
     if (p === '/api/flow' && body.op === 'deleteFlow') {
       const r = deleteFlow(loadProject(root), body.flow);
       const files = ownWrite([`${WF}/${r.file}`], by);
@@ -400,6 +400,12 @@ ${err ? `<script>window.__wfError(${forScript(err)})</script>` : `<script src="/
       const files = ownWrite([`${WF}/${r.file}`], by);
       return send(res, 200, { ok: true, ...r, v: st.v, files });
     }
+    if (p === '/api/flow') {
+      const m = loadProject(root);
+      const r = applyFlowOp(m, body.flow, body);
+      const f = loadProject(root).flows.find(x => x.id === r.flow);
+      const list = [`${WF}/${f.file}`];
+      if (r.ref) list.push(`${WF}/${r.ref}`, `${WF}/${r.ref.replace(/\.screen\.tsx$/, '.stories.tsx')}`);
       if (r.wired) list.push(`${WF}/${m.flows.find(x => x.id === r.flow).nodes.find(n => n.id === body.from).ref}`);
       if (r.removed) list.push(`${WF}/${r.removed}`);
       const files = ownWrite(list, by);

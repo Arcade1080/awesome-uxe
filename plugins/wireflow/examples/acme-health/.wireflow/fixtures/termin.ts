@@ -1,7 +1,7 @@
 // Typisierte Testdaten für die Screen-Module (fiktiv).
 export type Suche = { fachrichtung: string; ort: string; versicherung: string; zeitraum: string[] };
 export type Praxis = { name: string; kuerzel: string; fach: string; bewertung: string; naechster: string };
-export type Ergebnisse = { ort: string; anzahl: number; praxen: Praxis[] };
+export type Ergebnisse = { ort: string; anzahl: number; praxen: Praxis[]; fehler?: { titel: string; text: string }; offline?: { titel: string; text: string } };
 export type TerminAuswahl = { arzt: { name: string; kuerzel: string; fach: string; adresse: string }; tage: string[]; zeiten: string[] };
 export type Anmeldung = { email: string };
 export type Pruefen = { zusammenfassung: [string, string][]; grund: string };
@@ -17,6 +17,16 @@ export const termin = {
       { name: 'Hautarztpraxis am Park', kuerzel: 'HP', fach: 'Dermatologie · 2,0 km', bewertung: '4,6 von 5 · 98 Bewertungen', naechster: 'Mi 09:15' },
       { name: 'Dr. Jonas Weber', kuerzel: 'JW', fach: 'Dermatologie · 3,4 km', bewertung: '4,9 von 5 · 301 Bewertungen', naechster: 'Do 11:00' },
     ],
+  } satisfies Ergebnisse,
+  ergebnisseOffline: {
+    titel: 'Sie sind offline',
+    text: 'Angezeigt werden die Termine von 08:12 Uhr – einige sind vielleicht schon vergeben. Buchen können Sie, sobald Sie wieder verbunden sind.',
+  },
+  ergebnisseFehler: {
+    ort: '10437 Berlin',
+    anzahl: 0,
+    praxen: [],
+    fehler: { titel: 'Termine konnten nicht geladen werden', text: 'Die Verbindung zum Terminserver ist abgebrochen. Ihre Suche bleibt erhalten – versuchen Sie es gleich noch einmal.' },
   } satisfies Ergebnisse,
   auswahl: {
     arzt: { name: 'Dr. Sara Klein', kuerzel: 'SK', fach: 'Dermatologie', adresse: 'Lindenweg 12' },
