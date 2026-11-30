@@ -108,6 +108,20 @@
           "label": "Daumenzone",
           "rationale": "Der Spacer wandert nach oben unter die Praxiskarte, sodass Tag, Uhrzeit, Reservierungshinweis und Button gemeinsam unten in der Daumenzone liegen und die Wahl mit einer Hand gelingt. Dass das einhändig schneller geht, ist eine Annahme. Lücke im DS: Es fehlt ein Bottom Sheet für die Terminwahl, deshalb ist es hier mit Spacer nur angedeutet.",
           "by": "Claude"
+        },
+        {
+          "ref": "screens/profil--naechster.screen.tsx",
+          "mode": "guided",
+          "label": "Nächster Termin zuerst",
+          "rationale": "Der nächste freie Termin steht oben – wer kurzfristig bucht, ist mit einem Tipp fertig.",
+          "by": "Claude"
+        },
+        {
+          "ref": "screens/profil--frei.screen.tsx",
+          "mode": "strict",
+          "label": "Freie Termine je Tag",
+          "rationale": "Zeigt je Tag, wie viele Termine frei sind, und nennt die Uhrzeit im Button.",
+          "by": "Claude"
         }
       ]
     },

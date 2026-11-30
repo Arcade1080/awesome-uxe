@@ -144,8 +144,8 @@ test('Canvas im Browser: Screens rendern, Element auswählen, Prop ändern', { s
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(c.url);
-    await page.waitForFunction(() => document.querySelectorAll('.node.scr').length === 6);
-    await page.waitForFunction(() => [...document.querySelectorAll('.node.scr iframe')].every(f => f.contentDocument?.querySelector('[data-wf]')), null, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelectorAll('.node.scr[data-node]').length === 6);
+    await page.waitForFunction(() => [...document.querySelectorAll('.node.scr[data-node] iframe')].every(f => f.contentDocument?.querySelector('[data-wf]')), null, { timeout: 15000 });
     const label = await page.evaluate(() => document.querySelector('.node[data-node="scr_profil"] iframe').contentDocument.querySelector('[data-wf="btn_weiter"]').textContent);
     assert.equal(label, 'Weiter', 'echte Komponente gerendert');
     await page.click('#left .tree button:has-text("Profil & Termine")');

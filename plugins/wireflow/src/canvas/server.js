@@ -18,6 +18,8 @@ import { applyFlowOp, createFlow, deleteFlow, reorderFlows } from '../core/flows
 import { getAttr, textOf, walk } from '../core/jsx.js';
 import { packageDir } from '../core/init.js';
 import { monitorAlive } from '../mcp/bridge.js';
+import { loadNotes, applyNoteOp, NOTES_FILE } from '../core/notes.js';
+import { loadDecisions, recordDecision, signalIndex } from '../core/decisions.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.join(HERE, 'app');
@@ -64,6 +66,9 @@ export function projectJson(root, v = 0) {
     flows: m.flows.map(f => ({ ...f, issues: flowIssues(f, m), knowledge: flowKnowledge(f, m.knowledge) })),
     journeys: m.journeys,
     knowledge: { ...m.knowledge, risk: openAssumptions(m.knowledge).map(a => a.id) },
+    signals: [...signalIndex(m).values()],
+    notes: loadNotes(m),
+    decisions: loadDecisions(m),
     screens,
   };
 }
@@ -90,10 +95,10 @@ function fail(msg) { if (window.__wfError) window.__wfError(msg); else document.
 const entry = R[W.ref];
 if (!entry) fail('Screen ' + W.ref + ' ist nicht im Bundle.');
 else {
-  const [mod, stories, name, variant] = entry;
+  const [mod, stories, name, variant, order] = entry;
   const meta = (stories && stories.default) || {};
   const Comp = (variant && (mod[name] || mod.default)) || meta.component || mod[name] || mod.default;
-  const names = stories ? Object.keys(stories).filter(k => k !== 'default' && /^[A-Z]/.test(k)) : [];
+  const names = stories ? ((order && order.length ? order : Object.keys(stories)).filter(k => k !== 'default' && /^[A-Z]/.test(k) && stories[k])) : [];
   const story = (stories && (stories[W.story] || stories[names[0]])) || {};
   const args = Object.assign({}, meta.args, story.args);
   let Render = () => story.render && !variant ? story.render(args, { args }) : h((!variant && story.component) || Comp, args);
@@ -135,7 +140,9 @@ async function buildBundle(root) {
       const storiesFile = s.storiesFile || variant?.storiesFile || null;
       lines.push(`import * as m${i} from ${JSON.stringify(rel(s.file))};`);
       if (storiesFile) lines.push(`import * as s${i} from ${JSON.stringify(rel(storiesFile))};`);
-      reg.push(`${JSON.stringify(s.ref)}: [m${i}, ${storiesFile ? `s${i}` : 'null'}, ${JSON.stringify(s.component || '')}, ${variant ? 'true' : 'false'}]`);
+      // Reihenfolge der Stories wie im Quelltext – der Namensraum eines Moduls ist alphabetisch sortiert.
+      const order = s.storiesFile ? s.stories : variant?.stories || [];
+      reg.push(`${JSON.stringify(s.ref)}: [m${i}, ${storiesFile ? `s${i}` : 'null'}, ${JSON.stringify(s.component || '')}, ${variant ? 'true' : 'false'}, ${JSON.stringify(order)}]`);
     });
     lines.push(`const R = {\n${reg.join(',\n')}\n};`, MOUNT);
     try {
@@ -418,8 +425,26 @@ ${err ? `<script>window.__wfError(${forScript(err)})</script>` : `<script src="/
     }
     if (p === '/api/chat') {
       if (!bridge) return send(res, 409, { error: 'Dieser Canvas läuft ohne Claude-Sitzung. Öffne ihn in Claude Code mit /wireflow:canvas.' });
-      const m = bridge.userMessage({ text: body.text, selection: body.selection, kind: body.kind });
+      const m = bridge.userMessage({ text: body.text, selection: body.selection, kind: body.kind, context: body.context });
       return send(res, 200, { ok: true, message: m });
+    }
+    if (p === '/api/notes') {
+      const r = applyNoteOp(loadProject(root), { ...body, by: body.by || 'Team' });
+      const files = ownWrite([`${WF}/${NOTES_FILE}`], by);
+      return send(res, 200, { ok: true, ...r, v: st.v, files });
+    }
+    if (p === '/api/decision') {
+      // Wahl mit Begründung aus der Werkstatt: Datei in decisions/, gewählte Variante kommt in den Flow.
+      const m = loadProject(root);
+      const r = recordDecision(m, body);
+      const list = [`${WF}/${r.file}`];
+      if (r.wechsel) {
+        const fr = applyFlowOp(loadProject(root), body.flow, { op: 'promoteVariant', id: body.knoten, ref: r.gewaehlt });
+        list.push(`${WF}/${loadProject(root).flows.find(x => x.id === fr.flow).file}`);
+      }
+      const files = ownWrite(list, by);
+      bridge?.activity({ tool: 'decision', ref: r.gewaehlt, text: `Entscheidung ${r.id} festgehalten: ${r.file}` });
+      return send(res, 200, { ok: true, ...r, v: st.v, files });
     }
     if (p === '/api/selection') {
       writeSelection(body.selection || null);

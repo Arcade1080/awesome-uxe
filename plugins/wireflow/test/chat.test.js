@@ -5,39 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import readline from 'node:readline';
-import { CLI, tempProject, read } from './helpers.js';
+import { CLI, tempProject, read, mcp } from './helpers.js';
 
-// MCP-Server als Kindprozess; sammelt Antworten und Benachrichtigungen (Kanal).
-function mcp(root, dataDir) {
-  const proc = spawn(process.execPath, [CLI, 'mcp'], {
-    env: { ...process.env, WIREFLOW_ROOT: root, WIREFLOW_INBOX_DIR: dataDir, WIREFLOW_PORT: '0' },
-    stdio: ['pipe', 'pipe', 'inherit'],
-  });
-  const pending = new Map();
-  const notes = [];
-  let wake = null;
-  readline.createInterface({ input: proc.stdout }).on('line', line => {
-    const msg = JSON.parse(line);
-    if (msg.id != null) { pending.get(msg.id)?.(msg); pending.delete(msg.id); } else { notes.push(msg); wake?.(); }
-  });
-  let n = 0;
-  const call = (method, params) => new Promise(resolve => {
-    const id = ++n;
-    pending.set(id, resolve);
-    proc.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
-  });
-  const tool = async (name, args = {}) => {
-    const r = await call('tools/call', { name, arguments: args });
-    const text = r.result.content[0].text;
-    try { return { data: JSON.parse(text), isError: !!r.result.isError }; } catch { return { data: text, isError: !!r.result.isError }; }
-  };
-  const note = (ms = 3000) => new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('keine Kanal-Nachricht')), ms);
-    const check = () => { if (notes.length) { clearTimeout(t); resolve(notes.shift()); } else wake = check; };
-    check();
-  });
-  return { call, tool, note, close: () => proc.kill() };
-}
 
 async function login(url) {
   const r = await fetch(url, { redirect: 'manual' });
@@ -101,7 +70,7 @@ test('Chat im Canvas: Kanal-Nachricht an Claude, Antwort zurück, Inbox und Hook
     const v = await c.tool('variant_create', { ref: 'screens/profil.screen.tsx', mode: 'strict', label: 'Ruhiger', source: src, rationale: 'Weniger Gewicht auf Weiter.' });
     assert.equal(v.data.gespeichert, 'screens/profil--ruhiger.screen.tsx');
     const flow = JSON.parse(read(root, 'flows/buchung.flow.json'));
-    assert.deepEqual(flow.nodes.find(x => x.id === 'scr_profil').variants, [{ ref: 'screens/profil--ruhiger.screen.tsx', mode: 'strict', label: 'Ruhiger', rationale: 'Weniger Gewicht auf Weiter.', by: 'Claude' }]);
+    assert.deepEqual(flow.nodes.find(x => x.id === 'scr_profil').variants.find(x => x.ref === 'screens/profil--ruhiger.screen.tsx'), { ref: 'screens/profil--ruhiger.screen.tsx', mode: 'strict', label: 'Ruhiger', rationale: 'Weniger Gewicht auf Weiter.', by: 'Claude' });
     const gap = await c.tool('variant_create', { ref: 'screens/bestaetigung.screen.tsx', mode: 'strict', source: read(root, 'screens/bestaetigung.screen.tsx') });
     assert.equal(gap.data.gespeichert, false, 'Strikt lehnt DS-Lücken ab');
     assert.equal(fs.existsSync(path.join(root, '.wireflow/screens/bestaetigung--strikt.screen.tsx')), false);
@@ -113,13 +82,13 @@ test('Chat im Canvas: Kanal-Nachricht an Claude, Antwort zurück, Inbox und Hook
     let f2 = JSON.parse(read(root, 'flows/buchung.flow.json'));
     const node = f2.nodes.find(x => x.id === 'scr_profil');
     assert.equal(node.ref, 'screens/profil--ruhiger.screen.tsx');
-    assert.equal(node.variants[0].ref, 'screens/profil.screen.tsx');
+    assert.ok(node.variants.some(x => x.ref === 'screens/profil.screen.tsx' && x.mode === 'original'), 'Original bleibt als Variante');
     await flowOp({ op: 'promoteVariant', id: 'scr_profil', ref: 'screens/profil.screen.tsx' });
     const del = await flowOp({ op: 'discardVariant', id: 'scr_profil', ref: 'screens/profil--ruhiger.screen.tsx' });
     assert.equal(del.removed, 'screens/profil--ruhiger.screen.tsx');
     assert.equal(fs.existsSync(path.join(root, '.wireflow/screens/profil--ruhiger.screen.tsx')), false);
     f2 = JSON.parse(read(root, 'flows/buchung.flow.json'));
-    assert.equal(f2.nodes.find(x => x.id === 'scr_profil').variants, undefined);
+    assert.deepEqual(f2.nodes.find(x => x.id === 'scr_profil').variants.map(x => x.ref), ['screens/profil--naechster.screen.tsx', 'screens/profil--frei.screen.tsx'], 'nur die verworfene Variante ist weg');
 
     // Quelltext mit Zeilen je Element für den Code-Tab
     const code = await (await fetch(`${base}/api/source?ref=screens/profil.screen.tsx`, { headers: { cookie } })).json();
@@ -164,7 +133,7 @@ test('Canvas im Browser: Kontextmenü schickt Auftrag an Claude, Antwort erschei
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(url);
-    await page.waitForFunction(() => [...document.querySelectorAll('.node.scr iframe')].length === 6 && [...document.querySelectorAll('.node.scr iframe')].every(f => f.contentDocument?.querySelector('[data-wf]')), null, { timeout: 15000 });
+    await page.waitForFunction(() => [...document.querySelectorAll('.node.scr[data-node] iframe')].length === 6 && [...document.querySelectorAll('.node.scr[data-node] iframe')].every(f => f.contentDocument?.querySelector('[data-wf]')), null, { timeout: 15000 });
     assert.deepEqual(await page.$$eval('#right .tabs button', b => b.map(x => x.textContent)), ['Design', 'Code', 'Chat']);
     assert.match(await page.textContent('.gapcard'), /Nein-Pfad fehlt/);
 

@@ -32,3 +32,12 @@ Die rechte Spalte hat drei Reiter: **Design** (Inspector), **Code** (Screen-Modu
 - **Mit Kanal** (Research Preview, optional) als `<channel … chat_id="…" screen="…" element="…">` – nur, wenn kein Monitor läuft.
 - **Ohne beides** erinnern die Hooks beim nächsten Prompt bzw. am Ende eines Schritts; dann `canvas_inbox` aufrufen.
 - **Immer** mit `canvas_reply` antworten (chat_id übernehmen), kurz und konkret. Varianten mit `variant_create` anlegen, Reviews nur berichten, nichts ändern.
+
+## Werkstatt
+
+Die Werkstatt zeigt die Fassungen eines Screens (Original und Varianten) nebeneinander; rechts ist nur der Chat. Nachrichten von dort tragen `werkstatt: ja` und eine Liste **`kontext`**: die markierten Elemente mit Screen-Datei, Variante, `data-wf` und Komponente (ohne Element: die ganze Fassung).
+
+- **Ändern:** nur die markierten Elemente in genau diesen Screen-Dateien (`screen_edit`), der Rest bleibt. Mit dem Design System lösen – Props, Tokens, andere Komponente; Lücken benennen statt freie Werte.
+- **Kombinieren (`art: kombinieren`):** zuerst `notes_list`, dann eine neue Variante mit `variant_create` (mode `guided`), nur DS-Komponenten, Hotspot-IDs behalten; in `rationale` sagen, welcher Teil aus welcher Fassung kommt.
+- **Vergleichen und Signale (`art: vergleich`, `signale`):** je Fassung die Insights, Patterns und Regeln nennen, die sie stützen oder ihnen widersprechen, jeweils mit ID; offene Annahmen dazu. Vorbilder anderer Apps sind keine Signale, Notizen auch nicht.
+- **Begründung vorschlagen (`art: begruendung`):** ein, zwei Sätze mit Signal-IDs, nicht festhalten – die Person entscheidet. Festhalten nur auf ausdrücklichen Wunsch mit `decision_record`.

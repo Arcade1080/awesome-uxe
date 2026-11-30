@@ -12,7 +12,7 @@ flowchart LR
     HK["Hooks"]
   end
   subgraph MCPP["MCP-Server des Plugins (ein Prozess je Sitzung)"]
-    TOOLS["26 Werkzeuge"]
+    TOOLS["28 Werkzeuge"]
     CORE["Kern: Code-Brücke, Flows, Lint, DS, Wissen"]
     CS["Canvas-Server 127.0.0.1"]
     BR["Chat-Brücke"]
@@ -102,6 +102,10 @@ sequenceDiagram
 
 Drei Wege, von denen immer genau einer zustellt: **Monitor** (Standard, auch über Bedrock und Vertex), **Kanal** (Research Preview, nur ohne Monitor) und **Hooks** (Rückfall: beim nächsten Prompt bzw. am Ende eines Schritts). Ein Herzschlag zeigt, ob der Monitor läuft. Der Stop-Hook lässt Claude nicht aufhören, solange eine gelesene Nachricht unbeantwortet ist.
 
+### Werkstatt: Fassungen vergleichen und wählen
+
+Die Werkstatt ist ein eigener Screen der Canvas-App über dem Canvas. Sie rendert Original und Varianten eines Screens mit denselben Frames wie der Canvas. Markierte Elemente gehen als `context` mit der Chat-Nachricht an die Brücke; Claude sieht sie in `canvas_inbox` als `kontext` (Screen-Datei, Variante, `data-wf`, Komponente). Notizen schreibt der Canvas-Server nach `.wireflow/notes.json` (`POST /api/notes`). *Wahl festhalten* (`POST /api/decision`) prüft Begründung und Signale, schreibt `.wireflow/decisions/<datum>-….md` und setzt die gewählte Fassung mit `promoteVariant` in den Flow. Claude erreicht dasselbe mit `notes_list` und `decision_record`.
+
 ## Daten
 
 | Was | Wo | Im Repository |
@@ -109,6 +113,7 @@ Drei Wege, von denen immer genau einer zustellt: **Monitor** (Standard, auch üb
 | Projekt, Manifest, Patterns | `.wireflow/project.json`, `ds/manifest.json`, `ds/patterns/*.md` | ja |
 | Screens und Zustände | `.wireflow/screens/*.screen.tsx`, `*.stories.tsx` (CSF) | ja |
 | Flows, Journeys, Wissen, Entscheidungen | `.wireflow/flows/`, `journeys/`, `knowledge/`, `decisions/` | ja |
+| Notizen des Teams an Screens und Varianten | `.wireflow/notes.json` | ja |
 | Auswahl im Canvas | `.wireflow/.canvas-state.json` | nein (ignoriert) |
 | Chat-Inbox, Herzschlag des Monitors | Temp-Ordner des Systems, `wireflow-<uid>/inbox/` | nein |
 | Änderungsliste, Rückgängig | Speicher des MCP-Prozesses | nein |
@@ -121,6 +126,8 @@ Drei Wege, von denen immer genau einer zustellt: **Monitor** (Standard, auch üb
 - **Abhängigkeiten:** Das Plugin hat keine; React und esbuild kommen aus dem Projekt.
 
 ## Leitgedanken
+
+Die zwei Kernargumente des Werkzeugs – nachvollziehbare Entscheidungen und das bestehende Design System – stehen in [`kernargumente.md`](../../../concepts/wireflow-studio/kernargumente.md). Für die Architektur heißt das:
 
 1. **Echter Code statt Zeichnungen.** Screens bestehen aus den Komponenten des Design Systems; Prüfungen laufen gegen dessen Manifest.
 2. **Das Repository ist die Quelle.** Canvas, Claude und Editor arbeiten an denselben Dateien; Zusammenarbeit läuft über Git.
