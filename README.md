@@ -59,6 +59,7 @@ Research
 - [Marvel](https://marvelapp.com/) - Rapid prototyping, handoff sharing
 - [InVision](https://www.invisionapp.com/) - The digital product design platform
 - [Mural](https://www.mural.co/) - Digital workspace for visual collaboration
+- [Kite](https://kite.new/) - Collaborative UI design canvas shared by designers and AI agents, with Design <-> code export (HTML, React, Tailwind)
 
 ## <a name='PatternLibraries'></a>Pattern Libraries & Galleries
 
